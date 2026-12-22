@@ -2,7 +2,7 @@ import SwiftUI
 import MapKit
 import UIKit
 
-// Native MKMapView (build retry after runner timeout) (not SwiftUI Map): annotations are reused and only their
+// Native MKMapView (build retry 2 after runner timeout) (not SwiftUI Map): annotations are reused and only their
 // coordinates move, so live updates stay smooth with no re-render lag.
 struct MapPinData: Equatable {
     var id: String
