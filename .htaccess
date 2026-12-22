@@ -1,0 +1,6 @@
+# حماية ملفات الإعدادات وقاعدة البيانات على Apache
+<FilesMatch "(config\.php|.*\.sqlite|.*\.db)$">
+  Require all denied
+</FilesMatch>
+Options -Indexes
+DirectoryIndex index.php
