@@ -906,6 +906,7 @@ window.toggleOnline = on => mutate(async () => {
 let map = null, baseLayer = null, satellite = false;
 let markers = {}, routeLines = [], zoneCircles = [], trailLine = null, replayMarker = null;
 let selectedCourierId = null, followCourier = false;
+let sheetCollapsed = false, layersOpen = false;
 let layers = {shops:true, zones:false, trail:true, routes:true};
 let trails = {};   // id -> [[lat,lng],...] تاريخ حركة الطيّار
 let speeds = {}, bearings = {}, lastSeenAt = {};
@@ -917,25 +918,25 @@ function viewTracking(route) {
     ${pageHead(title, 'كل طيّار 🏍️ على الخريطة لحظة بلحظة داخل الدقهلية.')}
     <div class="track-wrap">
       <div id="map"></div>
-      <div class="map-live"><i></i> تتبع حي · ${couriers.filter(isOnline).length} طيّار متاح</div>
-      <div class="map-tools">
-        <button type="button" onclick="fitMap()">⛶ كل الطيّارين</button>
-        <button type="button" onclick="centerMansoura()">📍 المنصورة</button>
-        <button type="button" id="follow-btn" class="${followCourier ? 'on' : ''}" onclick="toggleFollow()">◎ تتبّع الطيّار</button>
-        <button type="button" id="sat-btn" class="${satellite ? 'on' : ''}" onclick="toggleSatellite()">🛰️ قمر صناعي</button>
-        <button type="button" onclick="replayTrail()">▶️ إعادة المسار</button>
-        <button type="button" onclick="trafficInfo()">🚦 المرور</button>
-        <div class="layer-box">
-          <label><input type="checkbox" ${layers.shops ? 'checked' : ''} onchange="toggleLayer('shops',this.checked)"> 🏪 المحلات</label>
-          <label><input type="checkbox" ${layers.routes ? 'checked' : ''} onchange="toggleLayer('routes',this.checked)"> خطوط المسار</label>
-          <label><input type="checkbox" ${layers.trail ? 'checked' : ''} onchange="toggleLayer('trail',this.checked)"> أثر الحركة</label>
-          <label><input type="checkbox" ${layers.zones ? 'checked' : ''} onchange="toggleLayer('zones',this.checked)"> مناطق الدقهلية</label>
-        </div>
+      <div class="map-tools" role="toolbar" aria-label="أدوات الخريطة">
+        <span class="map-live"><i></i> حي · ${couriers.filter(isOnline).length} متاح</span>
+        <button type="button" onclick="fitMap()" title="كل الطيّارين" aria-label="كل الطيّارين">⛶</button>
+        <button type="button" onclick="centerMansoura()" title="المنصورة" aria-label="المنصورة">📍</button>
+        <button type="button" id="follow-btn" class="${followCourier ? 'on' : ''}" onclick="toggleFollow()" title="تتبّع الطيّار" aria-label="تتبّع الطيّار">◎</button>
+        <button type="button" id="sat-btn" class="${satellite ? 'on' : ''}" onclick="toggleSatellite()" title="قمر صناعي" aria-label="قمر صناعي">🛰️</button>
+        <button type="button" onclick="replayTrail()" title="إعادة المسار" aria-label="إعادة المسار">▶️</button>
+        <button type="button" onclick="trafficInfo()" title="المرور" aria-label="المرور">🚦</button>
+        <button type="button" id="layers-btn" class="${layersOpen ? 'on' : ''}" onclick="toggleLayersPop()" title="الطبقات" aria-label="الطبقات" aria-expanded="${layersOpen}">🗂️</button>
       </div>
-      <div class="courier-select" id="courier-select"></div>
+      <div class="layer-box" id="layer-box" ${layersOpen ? '' : 'hidden'}>
+        <label><input type="checkbox" ${layers.shops ? 'checked' : ''} onchange="toggleLayer('shops',this.checked)"> 🏪 المحلات</label>
+        <label><input type="checkbox" ${layers.routes ? 'checked' : ''} onchange="toggleLayer('routes',this.checked)"> خطوط المسار</label>
+        <label><input type="checkbox" ${layers.trail ? 'checked' : ''} onchange="toggleLayer('trail',this.checked)"> أثر الحركة</label>
+        <label><input type="checkbox" ${layers.zones ? 'checked' : ''} onchange="toggleLayer('zones',this.checked)"> مناطق الدقهلية</label>
+      </div>
       <div class="track-sheet" id="track-sheet" hidden></div>
     </div>
-    <p class="muted small" style="margin-top:12px">الخريطة من OpenStreetMap المفتوحة — من غير أي مفاتيح.
+    <p class="muted small track-note" style="margin-top:12px">الخريطة من OpenStreetMap المفتوحة — من غير أي مفاتيح.
       موقع الطيّار بيحدّث طول ما صفحته مفتوحة وGPS شغال عنده.</p>`);
 }
 function pinIcon(kind, emoji, name, on, bearing) {
@@ -953,7 +954,8 @@ function initMap(mini) {
   const el = $('#map');
   if (!el || typeof L === 'undefined') return;
   destroyMap();
-  map = L.map(el, {zoomControl: true}).setView(MANSOURA, mini ? 13 : 12);
+  map = L.map(el, {zoomControl: false}).setView(MANSOURA, mini ? 13 : 12);
+  L.control.zoom({position: 'topleft'}).addTo(map);
   addBaseLayer();
   map.on('dragstart', () => { if (followCourier) { followCourier = false; $('#follow-btn')?.classList.remove('on'); renderTrackSheet(true); } });
   updateMarkers(true);
@@ -1097,24 +1099,30 @@ function renderTrackSheet(force) {
   const seenTxt = ago == null ? (c.last_seen || c.lastSeen || '—')
     : ago < 8 ? 'دلوقتي' : ago < 60 ? `من ${ago} ثانية` : `من ${Math.round(ago / 60)} دقيقة`;
   el.hidden = false;
-  el.innerHTML = `<div class="ts-row">
-    <div class="ts-ava">🏍️<span class="dot ${on ? 'on' : ''}"></span></div>
-    <div style="flex:1;min-width:200px">
-      <div class="ts-name">${esc(c.name)} ${ratingHtml(c)}
-        <span class="pill ${on ? 'delivered' : 'rejected'}">${on ? (o ? 'في طلب شغال' : 'متاح') : 'غير متاح'}</span></div>
-      <div class="ts-sub">${o ? `${STATUS[o.status]} · ${o.status === 'picked' ? 'في الطريق للعميل' : 'رايح يستلم من ' + esc(shop?.name || '')} · ${esc(o.code)}`
-        : `📍 ${esc(c.zone || 'الدقهلية')} · مستني طلب`}</div>
-      <div class="ts-meta">
-        <span class="chip">⏱ ${km != null ? 'وصول تقريبي ' + etaMins(km) + ' دقيقة' : '—'}</span>
-        <span class="chip">📍 ${km != null ? km.toFixed(1) + ' كم' : '—'}</span>
-        <span class="chip">🏁 ${Math.round(speeds[c.id] || 0)} كم/س</span>
-        <span class="chip">🕐 آخر تحديث ${esc(seenTxt)}</span>
+  el.classList.toggle('collapsed', sheetCollapsed);
+  el.innerHTML = `
+    <button type="button" class="sheet-handle" onclick="toggleSheet()"
+      aria-expanded="${!sheetCollapsed}" aria-label="${sheetCollapsed ? 'توسيع كارت الطيّار' : 'طي كارت الطيّار'}"><i></i></button>
+    <div class="courier-select" id="courier-select"></div>
+    <div class="ts-row">
+      <div class="ts-ava">🏍️<span class="dot ${on ? 'on' : ''}"></span></div>
+      <div class="ts-main">
+        <div class="ts-name">${esc(c.name)} ${ratingHtml(c)}
+          <span class="pill ${on ? 'delivered' : 'rejected'}">${on ? (o ? 'في طلب شغال' : 'متاح') : 'غير متاح'}</span></div>
+        <div class="ts-sub">${o ? `${STATUS[o.status]} · ${o.status === 'picked' ? 'في الطريق للعميل' : 'رايح يستلم من ' + esc(shop?.name || '')} · ${esc(o.code)}`
+          : `📍 ${esc(c.zone || 'الدقهلية')} · مستني طلب`}</div>
       </div>
     </div>
-    <div class="actions" style="margin:0">${contactBtns(c.phone)}
+    <div class="ts-meta">
+      <span class="chip">⏱ ${km != null ? etaMins(km) + ' دقيقة' : '—'}</span>
+      <span class="chip">📍 ${km != null ? km.toFixed(1) + ' كم' : '—'}</span>
+      <span class="chip">🏁 ${Math.round(speeds[c.id] || 0)} كم/س</span>
+      <span class="chip">🕐 ${esc(seenTxt)}</span>
+    </div>
+    <div class="ts-actions">${contactBtns(c.phone)}
       <button type="button" class="btn ${followCourier ? 'btn-gold' : 'btn-navy'} btn-sm" onclick="toggleFollow()">
         ${followCourier ? '● بنتبعه' : '◎ تتبّع'}</button>
-    </div></div>`;
+    </div>`;
   renderCourierSelect();
 }
 window.selectCourier = id => {
@@ -1140,6 +1148,17 @@ window.toggleSatellite = () => {
   toast(satellite ? '🛰️ عرض القمر الصناعي' : '🗺️ عرض الخريطة العادية');
 };
 window.toggleLayer = (name, on) => { layers[name] = on; updateMarkers(true); };
+window.toggleLayersPop = () => {
+  layersOpen = !layersOpen;
+  const box = $('#layer-box'), btn = $('#layers-btn');
+  if (box) box.hidden = !layersOpen;
+  if (btn) { btn.classList.toggle('on', layersOpen); btn.setAttribute('aria-expanded', layersOpen); }
+};
+window.toggleSheet = () => {
+  sheetCollapsed = !sheetCollapsed;
+  renderTrackSheet(true);
+  setTimeout(() => map && map.invalidateSize(), 60);
+};
 window.fitMap = () => {
   if (!map) return;
   const pts = Object.values(markers).map(m => m.getLatLng());
