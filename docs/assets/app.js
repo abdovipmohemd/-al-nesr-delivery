@@ -1,176 +1,73 @@
 'use strict';
-/* النسر للتوصيل — نسخة GitHub Pages التجريبية (بيانات الجهاز فقط) */
+/* ============================================================
+   النسر للتوصيل — إعادة بناء كاملة
+   وضعان بنفس الكود: trial (GitHub Pages / localStorage)
+   و php (استضافة + MySQL عبر api.php)
+   الصفحات: #/home #/admin/* #/shop/* #/courier/*
+   الخريطة: OpenStreetMap فقط (+ قمر صناعي Esri اختياري) — بدون أي API key
+   ============================================================ */
+const MODE = document.currentScript?.dataset.mode === 'php' ? 'php' : 'trial';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => Number(n || 0).toLocaleString('ar-EG') + ' ج.م';
-const STATUS = {new:'طلب جديد', accepted:'تم القبول', assigned:'اتعيّن مندوب', picked:'في الطريق', delivered:'تم التوصيل', rejected:'مرفوض'};
+const num = v => Number(v || 0);
+const STATUS = {new:'طلب جديد',accepted:'تم القبول',assigned:'اتعيّن طيّار',picked:'في الطريق',delivered:'تم التوصيل',rejected:'مرفوض'};
 const STEPS = ['new','accepted','assigned','picked','delivered'];
-const STEP_LABEL = {new:'تم الاستلام', accepted:'جاري التحضير', assigned:'المندوب جاي', picked:'في الطريق', delivered:'تم التوصيل'};
-const KEY = 'al-nesr-trial-v2-dakahlia';
-const EAGLE = `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M10 42c11-16 26-25 42-27-5 4-7 9-8 14 3-1 7-1 10 0-7 9-17 15-29 16l5 7-9-4-7 6 1-9c-2 0-4-1-5-3z" fill="#c9a227"/><circle cx="43" cy="24" r="2.6" fill="#0a1628"/></svg>`;
+const STEP_LABEL = {new:'تم الاستلام',accepted:'جاري التحضير',assigned:'الطيّار جاي',picked:'في الطريق',delivered:'تم التوصيل'};
+const MANSOURA = [31.0409, 31.3785];
+const ZONES = [
+  {name:'المنصورة',fee:35,lat:31.0409,lng:31.3785},{name:'طلخا',fee:45,lat:31.058,lng:31.360},
+  {name:'أجا',fee:70,lat:30.94,lng:31.29},{name:'السنبلاوين',fee:80,lat:30.88,lng:31.46},
+  {name:'بلقاس',fee:85,lat:31.22,lng:31.35},{name:'شربين',fee:85,lat:31.19,lng:31.52},
+  {name:'دكرنس',fee:90,lat:31.08,lng:31.59},{name:'ميت غمر',fee:100,lat:30.716,lng:31.26}
+];
+const EAGLE = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 42c11-16 26-25 42-27-5 4-7 9-8 14 3-1 7-1 10 0-7 9-17 15-29 16l5 7-9-4-7 6 1-9c-2 0-4-1-5-3z" fill="#c9a227"/><circle cx="43" cy="24" r="2.6" fill="#0a1628"/></svg>';
+const ICONS = {
+  shield:'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  store:'<path d="M4 7l1-3h14l1 3M4 7h16v3a3 3 0 0 1-6 0 3 3 0 0 1-4 0 3 3 0 0 1-6 0zM5 13v7h14v-7M9 20v-5h6v5"/>',
+  bike:'<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17l3-6h4l2 6M13 11l2-4h3M9 11H6"/>',
+  map:'<path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',
+  bolt:'<path d="M13 2L4 14h6l-1 8 9-12h-6z"/>',
+  cash:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>',
+  box:'<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>',
+  check:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+  phone:'<path d="M5 4h4l2 5-3 2a13 13 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+  lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  route:'<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8 19h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h1" stroke-dasharray="3 3"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M16 5a3.5 3.5 0 0 1 0 7M21 20c0-2.5-1.8-4.3-4-4.8"/>',
+  home:'<path d="M3 11l9-8 9 8M5 10v10h14V10"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>'
+};
+const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
-const ICON_PATHS={shield:'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',store:'<path d="M4 7l1-3h14l1 3M4 7h16v3a3 3 0 0 1-6 0 3 3 0 0 1-4 0 3 3 0 0 1-6 0zM5 13v7h14v-7M9 20v-5h6v5"/>',bike:'<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17l3-6h4l2 6M13 11l2-4h3M9 11H6"/>',map:'<path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',bolt:'<path d="M13 2L4 14h6l-1 8 9-12h-6z"/>',cash:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>',box:'<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>',check:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',phone:'<path d="M5 4h4l2 5-3 2a13 13 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2z"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',route:'<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8 19h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h1" stroke-dasharray="3 3"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M16 5a3.5 3.5 0 0 1 0 7M21 20c0-2.5-1.8-4.3-4-4.8"/>'};
-const icon=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[n]||''}</svg>`;
-const ZONES=[{name:'المنصورة',fee:35,lat:31.0409,lng:31.3785},{name:'طلخا',fee:45,lat:31.058,lng:31.360},{name:'أجا',fee:70,lat:30.94,lng:31.29},{name:'بلقاس',fee:85,lat:31.22,lng:31.35},{name:'شربين',fee:85,lat:31.19,lng:31.52},{name:'دكرنس',fee:90,lat:31.08,lng:31.59},{name:'ميت غمر',fee:100,lat:30.716,lng:31.26},{name:'السنبلاوين',fee:80,lat:30.88,lng:31.46}];
-let routeGroup=null,gpsCircle=null,gpsMarker=null,adminTab='orders';
-function custPoint(o,shop){if(o.drop_lat!=null&&o.drop_lng!=null)return{lat:+o.drop_lat,lng:+o.drop_lng};if(!shop||shop.lat==null)return null;let h=0;const s=String(o.code||'')+String(o.customer_address||'');for(const ch of s)h=(h*31+ch.charCodeAt(0))>>>0;return{lat:+shop.lat+(((h%100)/100)-.5)*.05,lng:+shop.lng+((((h>>7)%100)/100)-.5)*.06};}
-function animateMarker(m,to,dur=1100){const from=m.getLatLng(),start=performance.now(),dLat=to[0]-from.lat,dLng=to[1]-from.lng;
-  const distM=distKm({lat:from.lat,lng:from.lng},{lat:to[0],lng:to[1]})*1000;
-  if(distM>4){m._bearing=bearingDeg([from.lat,from.lng],to);
-    const now=Date.now(),dt=m._lastT?(now-m._lastT)/1000:0;
-    if(dt>.4&&dt<120){const v=distM/dt*3.6;if(v<140)m._speed=m._speed==null?v:m._speed*.55+v*.45;}
-    m._lastT=now;
-    const ar=m.getElement()?.querySelector('.dir-arrow');if(ar)ar.style.transform=`rotate(${m._bearing}deg)`;}
-  if(Math.abs(dLat)<1e-7&&Math.abs(dLng)<1e-7)return;
-  cancelAnimationFrame(m._anim);
-  const step=t=>{const p=Math.min(1,(t-start)/dur),e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
-    m.setLatLng([from.lat+dLat*e,from.lng+dLng*e]);
-    if(followCourier&&map&&m._cid!=null&&String(m._cid)===String(selectedCourierId))map.panTo(m.getLatLng(),{animate:false});
-    if(p<1)m._anim=requestAnimationFrame(step);else if(m._cid!=null)renderTrackSheet();};
-  m._anim=requestAnimationFrame(step);}
-function ratingHtml(p){const r=Number(p.rating||0);return r>0?`<span class="rating">★ ${r.toFixed(1)}</span>`:'<span class="rating">★ جديد</span>';}
-function contactBtns(phone){if(!phone)return'';const d=String(phone).replace(/\D/g,'');return `<a class="btn btn-ghost btn-sm" href="tel:${esc(phone)}">${icon('phone')} اتصال</a><a class="btn btn-green btn-sm" target="_blank" rel="noopener" href="https://wa.me/${d.startsWith('20')?d:'2'+d}">واتساب</a>`;}
+/* ---------- الحالة ---------- */
+let me = null;                 // {role,id,name}
+let shops = [], couriers = [], orders = [];
+let needsSetup = false, demoMode = MODE === 'trial', csrf = '';
+let loginRole = 'admin';
+let filters = {q:'', status:'all', zone:'all'};
+let peopleZone = 'all';
+let knownNew = new Set(), firstLoad = true;
+let pollTimer = null, simTimer = null;
+const shopById = id => shops.find(s => String(s.id) === String(id));
+const courierById = id => couriers.find(c => String(c.id) === String(id));
+const isOnline = c => !!(c.online ?? c.is_online);
+const activeOrderFor = cid => orders.find(o => String(o.courier_id) === String(cid) && ['assigned','picked'].includes(o.status));
 
-/* ===== فلاتر + ETA + رسوم المناطق + تنبيهات ===== */
-let orderFilters={q:'',status:'all',zone:'all'}, peopleZone='all';
-function distKm(a,b){if(!a||!b||a.lat==null||b.lat==null)return 999;const R=6371,dLat=(+b.lat-+a.lat)*Math.PI/180,dLng=(+b.lng-+a.lng)*Math.PI/180;const x=Math.sin(dLat/2)**2+Math.cos(+a.lat*Math.PI/180)*Math.cos(+b.lat*Math.PI/180)*Math.sin(dLng/2)**2;return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));}
-function applyFees(){try{const f=JSON.parse(localStorage.getItem('al-nesr-fees-v1')||'{}');ZONES.forEach(z=>{if(Number(f[z.name])>0)z.fee=Number(f[z.name]);});}catch(e){}}
-applyFees();
-function etaText(o,shop,courier){
-  if(!courier||courier.lat==null||!['assigned','picked'].includes(o.status))return '';
-  const target=o.status==='picked'?custPoint(o,shop):shop; if(!target)return '';
-  const km=distKm(courier,target); if(km>200)return '';
-  const mins=Math.max(2,Math.round(km/28*60)+3);
-  return `⏱ وصول تقريبي ${mins} دقيقة · ${km.toFixed(1)} كم`;
-}
-function orderZone(o,shop){return shop?.zone||ZONES.find(z=>String(o.customer_address||'').includes(z.name))?.name||'';}
-function filterOrders(list,shopOf){
-  const q=orderFilters.q.trim().toLowerCase();
-  return list.filter(o=>{
-    if(orderFilters.status!=='all'&&o.status!==orderFilters.status)return false;
-    if(orderFilters.zone!=='all'&&orderZone(o,shopOf(o))!==orderFilters.zone)return false;
-    if(q){const hay=[o.code,o.customer_name,o.customer_phone,o.customer_address,o.details,shopOf(o)?.name].join(' ').toLowerCase();if(!hay.includes(q))return false;}
-    return true;
-  });
-}
-function ordersToolbarHtml(csvHtml){
-  return `<div class="orders-toolbar">
-    <div class="search-box">${icon('route')}<input id="order-search" type="search" placeholder="ابحث برقم الطلب أو العميل أو الهاتف…" value="${esc(orderFilters.q)}" oninput="setOrderFilter('q',this.value)"></div>
-    <select aria-label="فلتر الحالة" onchange="setOrderFilter('status',this.value)">
-      <option value="all" ${orderFilters.status==='all'?'selected':''}>كل الحالات</option>
-      ${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${orderFilters.status===k?'selected':''}>${v}</option>`).join('')}
-    </select>
-    <select aria-label="فلتر المنطقة" onchange="setOrderFilter('zone',this.value)">
-      <option value="all" ${orderFilters.zone==='all'?'selected':''}>كل مناطق الدقهلية</option>
-      ${ZONES.map(z=>`<option ${orderFilters.zone===z.name?'selected':''}>${z.name}</option>`).join('')}
-    </select>
-    ${csvHtml||''}
-  </div>`;
-}
-window.setOrderFilter=(k,v)=>{orderFilters[k]=v;refresh();const s=document.querySelector('#order-search');if(k==='q'&&s&&document.activeElement!==s){s.focus();s.setSelectionRange(s.value.length,s.value.length);}};
-window.setPeopleZone=v=>{peopleZone=v;refresh();};
-function peopleZoneSelect(){return `<select class="zone-filter" aria-label="فلتر منطقة" onchange="setPeopleZone(this.value)"><option value="all" ${peopleZone==='all'?'selected':''}>كل المناطق</option>${ZONES.map(z=>`<option ${peopleZone===z.name?'selected':''}>${z.name}</option>`).join('')}</select>`;}
-function settingsHtml(){
-  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('cash')}</span><h3>إعدادات رسوم التوصيل</h3></div><div class="card-body">
-    <p class="muted small" style="margin-top:0">عدّل رسوم كل منطقة في الدقهلية. الرسوم الجديدة بتتطبق على الطلبات اللي رسومها افتراضية (0) من الجهاز ده، وبتظهر في صفحة مناطق التغطية.</p>
-    <form onsubmit="saveFees(event)"><div class="fees-grid">
-    ${ZONES.map(z=>`<div class="field"><label>📍 ${z.name} (ج.م)</label><input type="number" min="0" step="1" data-fee-zone="${z.name}" value="${z.fee}"></div>`).join('')}
-    </div><div class="actions"><button class="btn btn-gold" type="submit" style="flex:1">حفظ الرسوم</button>
-    <button class="btn btn-ghost" type="button" onclick="resetFees()">رجوع للافتراضي</button></div></form>
-  </div></div>`;
-}
-window.saveFees=e=>{e.preventDefault();const f={};document.querySelectorAll('[data-fee-zone]').forEach(i=>{const v=Number(i.value);if(v>0){f[i.dataset.feeZone]=v;const z=ZONES.find(x=>x.name===i.dataset.feeZone);if(z)z.fee=v;}});
-  localStorage.setItem('al-nesr-fees-v1',JSON.stringify(f));toast('اتحفظت رسوم المناطق ✅');};
-window.resetFees=()=>{localStorage.removeItem('al-nesr-fees-v1');toast('رجعت الرسوم الافتراضية — حدّث الصفحة');};
-window.fitMap=()=>{if(!map)return;const pts=Object.values(markers).map(m=>m.getLatLng());if(pts.length)map.fitBounds(L.latLngBounds(pts).pad(.18));else map.setView([31.0409,31.3785],12);};
-window.centerMansoura=()=>{if(map)map.flyTo([31.0409,31.3785],12,{duration:.8});};
-function mapOverlayHtml(){return `<div class="map-controls"><button type="button" onclick="fitMap()" title="عرض الكل">⛶ الكل</button><button type="button" onclick="centerMansoura()" title="المنصورة">📍 المنصورة</button><button type="button" class="${followCourier?'on':''}" onclick="toggleFollow()" title="تتبع المندوب">◎ تتبّع</button></div>
-  <div class="map-chips"><span>🏍️ مندوب</span><span>🏪 محل</span><span>🏠 عميل</span></div>
-  <div id="track-sheet" class="track-sheet" hidden></div>`;}
-const trackCouriers=()=>db.couriers, trackOrders=()=>db.orders, trackShop=id=>shopById(id), trackOnline=c=>!!c.online, trackLastSeen=c=>c.lastSeen;
-
-/* ===== Premium live tracking (Uber/Talabat style) ===== */
-let selectedCourierId=null, followCourier=false;
-function bearingDeg(a,b){const y=Math.sin((b[1]-a[1])*Math.PI/180)*Math.cos(b[0]*Math.PI/180);
-  const x=Math.cos(a[0]*Math.PI/180)*Math.sin(b[0]*Math.PI/180)-Math.sin(a[0]*Math.PI/180)*Math.cos(b[0]*Math.PI/180)*Math.cos((b[1]-a[1])*Math.PI/180);
-  return (Math.atan2(y,x)*180/Math.PI+360)%360;}
-function activeOrderFor(cid){return trackOrders().find(o=>String(o.courier_id)===String(cid)&&['assigned','picked'].includes(o.status));}
-function targetFor(c){const o=activeOrderFor(c.id);if(!o)return null;const sh=trackShop(o.shop_id);
-  const t=o.status==='picked'?custPoint(o,sh):sh;return t?{o,shop:sh,point:t,label:o.status==='picked'?'لحد العميل':'لحد المحل'}:null;}
-window.selectCourier=id=>{selectedCourierId=id;renderTrackSheet(true);const m=markers['c'+id];
-  if(m&&map)map.flyTo(m.getLatLng(),Math.max(map.getZoom(),14),{duration:.7});};
-window.toggleFollow=()=>{followCourier=!followCourier;renderTrackSheet(true);
-  if(followCourier&&selectedCourierId!=null){const m=markers['c'+selectedCourierId];if(m&&map)map.panTo(m.getLatLng(),{animate:true});}
-  toast(followCourier?'بنتبع المندوب على الخريطة 🏍️':'وقفنا تتبع المندوب');};
-let _sheetAt=0;
-function renderTrackSheet(force){
-  const _now=Date.now();if(!force&&_now-_sheetAt<900)return;_sheetAt=_now;
-  const el=document.querySelector('#track-sheet');if(!el)return;
-  const cs=trackCouriers().filter(c=>c.lat!=null&&c.lng!=null);
-  if(!cs.length){el.innerHTML='';el.hidden=true;return;}
-  let c=cs.find(x=>String(x.id)===String(selectedCourierId));
-  if(!c){c=cs.find(x=>trackOnline(x)&&activeOrderFor(x.id))||cs.find(x=>trackOnline(x))||cs[0];selectedCourierId=c.id;}
-  const on=trackOnline(c),tg=targetFor(c),m=markers['c'+c.id];
-  const speed=m&&m._speed!=null?Math.round(m._speed):0;
-  const eta=tg?etaText(tg.o,tg.shop,c):'';
-  const dist=tg?distKm(c,tg.point):null;
-  const ago=c._seenAt?Math.max(0,Math.round((Date.now()-c._seenAt)/1000)):null;
-  const seen=ago==null?(trackLastSeen(c)||'—'):ago<8?'دلوقتي':ago<60?'من '+ago+' ثانية':'من '+Math.round(ago/60)+' دقيقة';
-  el.hidden=false;
-  el.innerHTML=`<div class="ts-grab"></div><div class="ts-row">
-    <div class="ts-ava ${on?'on':''}">🏍️<span class="ts-dot"></span></div>
-    <div class="ts-main"><div class="ts-name">${esc(c.name)} <span class="ts-status ${on?'on':''}">${on?(tg?'في طلب شغال':'متاح'):'غير متاح'}</span></div>
-    <div class="ts-sub">${tg?esc(STATUS[tg.o.status]||'')+' · '+tg.label+' · '+esc(tg.shop?.name||''):esc(c.zone||'الدقهلية')+' · مستني طلب'}</div>
-    <div class="ts-meta"><span>⏱ ${eta?esc(eta.replace('⏱ وصول تقريبي ','')):'—'}</span><span>📍 ${dist!=null?dist.toFixed(1)+' كم':'—'}</span><span>🏁 ${speed} كم/س</span><span>🕐 آخر تحديث ${esc(seen)}</span></div></div>
-    <div class="ts-actions">${contactBtns(c.phone)}
-    <button type="button" class="btn ${followCourier?'btn-gold':'btn-navy'} btn-sm" onclick="toggleFollow()">${followCourier?'● بنتبعه':'◎ تتبّع'}</button></div></div>
-    ${cs.length>1?`<div class="ts-pick">${cs.map(x=>`<button type="button" class="${String(x.id)===String(c.id)?'on':''}" onclick="selectCourier('${x.id}')">🏍️ ${esc(String(x.name).split(' ')[0])}</button>`).join('')}</div>`:''}`;
-}
-
-async function hashPin(pin) {
-  const text = 'al-nesr-trial:' + pin;
-  if (crypto?.subtle) {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join('');
-  }
-  let h = 0; for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return 'fallback-' + h.toString(16);
-}
-function seed() {
-  return {
-    adminPinHash: null, seq: 1000, nextId: 10,
-    shops: [
-      {id:1, name:'مطعم النسر التجريبي', phone:'01000000001', address:'شارع الجيش، المنصورة', zone:'المنصورة', rating:4.8, lat:31.0409, lng:31.3785, pinHash:null, demoPin:'1111', is_demo:true},
-      {id:2, name:'محل تجريبي — طلخا', phone:'01000000002', address:'شارع البحر، طلخا', zone:'طلخا', rating:4.6, lat:31.058, lng:31.360, pinHash:null, demoPin:'1111', is_demo:true},
-      {id:3, name:'محل تجريبي — ميت غمر', phone:'01000000003', address:'وسط ميت غمر', zone:'ميت غمر', rating:4.7, lat:30.716, lng:31.260, pinHash:null, demoPin:'1111', is_demo:true}
-    ],
-    couriers: [
-      {id:1, name:'مندوب المنصورة', phone:'01000000011', vehicle:'موتوسيكل', zone:'المنصورة', rating:4.9, lat:31.045, lng:31.385, online:true, lastSeen:'دلوقتي', pinHash:null, demoPin:'2222', is_demo:true},
-      {id:2, name:'مندوب طلخا', phone:'01000000012', vehicle:'موتوسيكل', zone:'طلخا', rating:4.7, lat:31.055, lng:31.365, online:true, lastSeen:'دلوقتي', pinHash:null, demoPin:'2222', is_demo:true},
-      {id:3, name:'مندوب أجا', phone:'01000000013', vehicle:'موتوسيكل', zone:'أجا', rating:4.5, lat:30.94, lng:31.29, online:true, lastSeen:'دلوقتي', pinHash:null, demoPin:'2222', is_demo:true},
-      {id:4, name:'مندوب شربين', phone:'01000000014', vehicle:'عجلة', zone:'شربين', rating:0, lat:31.19, lng:31.52, online:false, lastSeen:'من شوية', pinHash:null, demoPin:'2222', is_demo:true}
-    ],
-    orders: []
-  };
-}
-let db;
-try { db = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch (e) { db = seed(); }
-let me = null;
-try { me = JSON.parse(sessionStorage.getItem(KEY + '-me')); } catch (e) {}
-let loginRole = 'admin', map = null, markers = {}, knownNew = new Set(), firstLoad = true;
-let watchId = null, wakeLock = null, simulateTimer = null;
-
-function save() { localStorage.setItem(KEY, JSON.stringify(db)); }
-save();
-function toast(msg,type) {
-  let stack=document.querySelector('#toast-stack');
-  if(!stack){stack=document.createElement('div');stack.id='toast-stack';stack.setAttribute('aria-live','polite');document.body.appendChild(stack);}
-  const t=document.createElement('div');t.className='toast-item'+(type==='err'?' err':'');
-  t.innerHTML='<span class="toast-ic">'+(type==='err'?'⚠️':'🦅')+'</span><span></span>';
-  t.lastChild.textContent=msg;stack.appendChild(t);
-  requestAnimationFrame(()=>t.classList.add('show'));
-  setTimeout(()=>{t.classList.remove('show');setTimeout(()=>t.remove(),300);},3600);
-  while(stack.children.length>3)stack.firstChild.remove();
+function toast(msg, type) {
+  let stack = $('#toast-stack');
+  if (!stack) { stack = document.createElement('div'); stack.id = 'toast-stack'; document.body.appendChild(stack); }
+  const t = document.createElement('div');
+  t.className = 'toast-item' + (type === 'err' ? ' err' : '');
+  t.innerHTML = `<span>${type === 'err' ? '⚠️' : '🦅'}</span><span></span>`;
+  t.lastChild.textContent = msg;
+  stack.appendChild(t);
+  requestAnimationFrame(() => t.classList.add('show'));
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3800);
+  while (stack.children.length > 3) stack.firstChild.remove();
 }
 function beep() {
   try {
@@ -182,657 +79,1292 @@ function beep() {
       g.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + i * .16 + .3);
       o.start(ctx.currentTime + i * .16); o.stop(ctx.currentTime + i * .16 + .32);
     });
-  } catch (e) {}
+  } catch (e) { /* الصوت اختياري */ }
 }
-const shopById = id => db.shops.find(s => s.id === id);
-const courierById = id => db.couriers.find(c => c.id === id);
+function distKm(a, b) {
+  if (!a || !b || a.lat == null || b.lat == null) return 999;
+  const R = 6371, dLat = (+b.lat - +a.lat) * Math.PI / 180, dLng = (+b.lng - +a.lng) * Math.PI / 180;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(+a.lat * Math.PI / 180) * Math.cos(+b.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+}
+function bearingDeg(a, b) {
+  const y = Math.sin((b[1] - a[1]) * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180);
+  const x = Math.cos(a[0] * Math.PI / 180) * Math.sin(b[0] * Math.PI / 180) -
+            Math.sin(a[0] * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180) * Math.cos((b[1] - a[1]) * Math.PI / 180);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+function custPoint(o, shop) {
+  if (o.drop_lat != null && o.drop_lng != null) return {lat:+o.drop_lat, lng:+o.drop_lng};
+  if (!shop || shop.lat == null) return null;
+  let h = 0; const s = String(o.code || '') + String(o.customer_address || '');
+  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return {lat:+shop.lat + (((h % 100) / 100) - .5) * .05, lng:+shop.lng + ((((h >> 7) % 100) / 100) - .5) * .06};
+}
+function etaMins(km) { return Math.max(2, Math.round(km / 28 * 60) + 3); }
+function applyFees() {
+  try {
+    const f = JSON.parse(localStorage.getItem('al-nesr-fees-v1') || '{}');
+    ZONES.forEach(z => { if (Number(f[z.name]) > 0) z.fee = Number(f[z.name]); });
+  } catch (e) { /* رسوم افتراضية */ }
+}
+applyFees();
+const ratingHtml = p => num(p.rating) > 0 ? `<span class="rating">★ ${num(p.rating).toFixed(1)}</span>` : '<span class="rating">★ جديد</span>';
+function contactBtns(phone) {
+  if (!phone) return '';
+  const d = String(phone).replace(/\D/g, '');
+  const wa = d.startsWith('20') ? d : '2' + d;
+  return `<a class="btn btn-ghost btn-sm" href="tel:${esc(phone)}">${icon('phone')} اتصال</a>
+          <a class="btn btn-green btn-sm" target="_blank" rel="noopener" href="https://wa.me/${wa}">واتساب</a>`;
+}
+
+/* ============================================================
+   طبقة البيانات — تجريبي (localStorage) / PHP (api.php)
+   ============================================================ */
+const KEY = 'al-nesr-trial-v2-dakahlia';
+let db = null;
+function seed() {
+  return {
+    adminPinHash: null, seq: 1000, nextId: 10,
+    shops: [
+      {id:1,name:'مطعم النسر التجريبي',phone:'01000000001',address:'شارع الجيش، المنصورة',zone:'المنصورة',rating:4.8,lat:31.0409,lng:31.3785,pinHash:null,demoPin:'1111',is_demo:true},
+      {id:2,name:'محل تجريبي — طلخا',phone:'01000000002',address:'شارع البحر، طلخا',zone:'طلخا',rating:4.6,lat:31.058,lng:31.360,pinHash:null,demoPin:'1111',is_demo:true},
+      {id:3,name:'محل تجريبي — ميت غمر',phone:'01000000003',address:'وسط ميت غمر',zone:'ميت غمر',rating:4.7,lat:30.716,lng:31.260,pinHash:null,demoPin:'1111',is_demo:true}
+    ],
+    couriers: [
+      {id:1,name:'طيّار المنصورة',phone:'01000000011',vehicle:'موتوسيكل',zone:'المنصورة',rating:4.9,lat:31.045,lng:31.385,online:true,lastSeen:'دلوقتي',pinHash:null,demoPin:'2222',is_demo:true},
+      {id:2,name:'طيّار طلخا',phone:'01000000012',vehicle:'موتوسيكل',zone:'طلخا',rating:4.7,lat:31.055,lng:31.365,online:true,lastSeen:'دلوقتي',pinHash:null,demoPin:'2222',is_demo:true},
+      {id:3,name:'طيّار أجا',phone:'01000000013',vehicle:'موتوسيكل',zone:'أجا',rating:4.5,lat:30.94,lng:31.29,online:true,lastSeen:'دلوقتي',pinHash:null,demoPin:'2222',is_demo:true},
+      {id:4,name:'طيّار شربين',phone:'01000000014',vehicle:'عجلة',zone:'شربين',rating:0,lat:31.19,lng:31.52,online:false,lastSeen:'من شوية',pinHash:null,demoPin:'2222',is_demo:true}
+    ],
+    orders: []
+  };
+}
+function saveDb() { if (MODE === 'trial') localStorage.setItem(KEY, JSON.stringify(db)); }
+function loadTrial() {
+  try { db = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch (e) { db = seed(); }
+  if (!db.shops) db = seed();
+  saveDb();
+  shops = db.shops; couriers = db.couriers;
+  orders = [...db.orders].sort((a, b) => b.id - a.id);
+  needsSetup = !db.adminPinHash;
+  try { me = JSON.parse(sessionStorage.getItem(KEY + '-me')); } catch (e) { me = null; }
+}
+async function hashPin(pin) {
+  const text = 'al-nesr-trial:' + pin;
+  if (crypto?.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  let h = 0; for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return 'fallback-' + h.toString(16);
+}
+async function api(action, opts = {}) {
+  const res = await fetch('api.php?action=' + action, {
+    method: opts.method || 'GET',
+    headers: {'Content-Type': 'application/json'},
+    body: opts.body ? JSON.stringify({...opts.body, csrf}) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (data.csrf) csrf = data.csrf;
+  if (!res.ok) throw new Error(data.error || 'حصل خطأ، جرّب تاني');
+  return data;
+}
+async function loadPhp() {
+  const m = await api('me');
+  me = m.user; needsSetup = !!m.needs_setup; demoMode = !!m.demo_mode;
+  if (me) await refreshPhpData();
+  else {
+    const d = await api('directory').catch(() => ({shops: [], couriers: []}));
+    shops = d.shops; couriers = d.couriers; orders = [];
+  }
+}
+async function refreshPhpData() {
+  const [p, o] = await Promise.all([api('people'), api('orders')]);
+  shops = p.shops; couriers = p.couriers; orders = o.orders;
+}
+async function refreshData() {
+  if (MODE === 'trial') { loadTrial(); }
+  else if (me) { await refreshPhpData(); }
+  checkNewOrders();
+}
+function checkNewOrders() {
+  if (me?.role !== 'admin') return;
+  const fresh = orders.filter(o => o.status === 'new');
+  if (!firstLoad && fresh.some(o => !knownNew.has(o.id))) {
+    beep(); toast('🔔 طلب جديد وصل للأدمن');
+  }
+  knownNew = new Set(fresh.map(o => o.id));
+  firstLoad = false;
+}
 function visibleOrders() {
-  let list = [...db.orders].sort((a,b) => b.id - a.id);
-  if (me.role === 'shop') list = list.filter(o => o.shop_id === me.id);
-  if (me.role === 'courier') list = list.filter(o => o.courier_id === me.id);
-  return list;
+  if (!me) return [];
+  if (me.role === 'shop') return orders.filter(o => String(o.shop_id) === String(me.id));
+  if (me.role === 'courier') return orders.filter(o => String(o.courier_id) === String(me.id));
+  return orders;
 }
-function topbar(){
-  const roleName={admin:'الأدمن',shop:'محل',courier:'مندوب'}[me?.role]||'';
+
+/* ============================================================
+   الهيكل والتنقّل — كل قسم صفحة لوحده
+   ============================================================ */
+const NAV = {
+  admin: [
+    ['#/admin/orders', 'box', 'الطلبات'], ['#/admin/tracking', 'map', 'التتبع الحي'],
+    ['#/admin/couriers', 'bike', 'الطيّارين'], ['#/admin/shops', 'store', 'المحلات'],
+    ['#/admin/settings', 'gear', 'الإعدادات']
+  ],
+  shop: [
+    ['#/shop', 'home', 'لوحة المحل'], ['#/shop/new', 'plus', 'طلب جديد'],
+    ['#/shop/orders', 'box', 'طلباتي'], ['#/shop/tracking', 'map', 'تتبع الطيّارين']
+  ],
+  courier: [
+    ['#/courier', 'bike', 'صفحتي'], ['#/courier/orders', 'box', 'طلباتي'],
+    ['#/courier/earnings', 'cash', 'أرباحي']
+  ]
+};
+const ROLE_NAME = {admin:'الأدمن', shop:'محل', courier:'طيّار'};
+function newCount() { return me?.role === 'admin' ? orders.filter(o => o.status === 'new').length : 0; }
+function topbar() {
   return `<header class="topbar"><div class="topbar-in">
-    <div class="logo">${EAGLE}</div>
+    <a href="#/home" class="logo" aria-label="النسر">${EAGLE}</a>
     <div><div class="brand-name">النسر للتوصيل</div><div class="brand-sub">Al-Nesr · Dakahlia</div></div>
     <div class="spacer"></div>
-    ${me?`<div class="user-chip"><span class="user-ava">${esc((me.name||'ن').trim()[0])}</span><span class="who">${esc(me.name)}</span><span class="role-tag">${roleName}</span>
-      <button class="btn-logout" onclick="logout()">تسجيل خروج</button></div>`
-    :`<nav class="top-nav"><a href="#how">إزاي بيشتغل</a><a href="#features">المميزات</a><a class="cta" href="#login">دخول النظام</a></nav>`}
+    ${me ? `<div class="user-chip"><span class="user-ava">${esc((me.name || 'ن').trim()[0])}</span>
+      <span class="who">${esc(me.name)}</span><span class="role-tag">${ROLE_NAME[me.role] || ''}</span>
+      <button class="btn-logout" onclick="logout()">خروج</button></div>`
+    : `<nav class="top-nav"><a href="#how">إزاي بيشتغل</a><a href="#features">المميزات</a>
+       <a href="#zones">مناطق التغطية</a><a class="cta" href="#login">دخول النظام</a></nav>`}
   </div></header>`;
 }
+function shell(route, content) {
+  const links = NAV[me.role] || [];
+  const badge = newCount();
+  const linkHtml = (cls) => links.map(([href, ic, label]) => `
+    <a class="${cls} ${route === href.slice(2) ? 'on' : ''}" href="${href}">${icon(ic)}<span>${label}</span>
+    ${href.includes('orders') && badge ? `<span class="cnt">${badge}</span>` : ''}</a>`).join('');
+  return topbar() + `<div class="shell">
+    <aside class="sidebar">
+      <div class="side-user"><span class="user-ava">${esc((me.name || 'ن').trim()[0])}</span>
+        <div><b>${esc(me.name)}</b><span>${ROLE_NAME[me.role]} · الدقهلية</span></div></div>
+      ${linkHtml('side-link')}
+    </aside>
+    <main>${content}</main>
+  </div>
+  <nav class="bottom-nav">${linkHtml('')}</nav>`;
+}
+function pageHead(title, sub, extra = '') {
+  return `<div class="page-head"><div><h1>${title}</h1><p>${sub}</p></div><div class="spacer"></div>${extra}</div>`;
+}
+function kpi(ic, bg, color, value, label) {
+  return `<div class="kpi"><span class="kic" style="background:${bg};color:${color}">${icon(ic)}</span>
+    <div><b>${value}</b><span>${label}</span></div></div>`;
+}
+function emptyState(emoji, title, sub) {
+  return `<div class="card"><div class="empty"><div class="big">${emoji}</div><b>${title}</b>${sub}</div></div>`;
+}
 
-window.logout = () => {
-  stopGps(); clearInterval(simulateTimer);
-  me = null; sessionStorage.removeItem(KEY + '-me');
-  renderLanding();
-};
-
-/* ---------- Landing / login ---------- */
-function renderLanding() {
-  const needsSetup = !db.adminPinHash;
-  const shopOpts = db.shops.map(s => `<option value="${s.id}">${esc(s.name)}${s.is_demo?' (تجريبي)':''}</option>`).join('');
-  const courierOpts = db.couriers.map(c => `<option value="${c.id}">${esc(c.name)}${c.is_demo?' (تجريبي)':''}</option>`).join('');
-  $('#app').innerHTML = topbar() + `
+/* ---------- الصفحة الرئيسية + الدخول ---------- */
+function viewHome() {
+  return topbar() + `
   <section class="hero"><div class="hero-eagle">${EAGLE}</div><div class="hero-in">
     <div>
-      <span class="eyebrow"><span class="dot-live"></span> توصيل داخل الدقهلية — المنصورة وكل مراكزها</span>
-      <h1>طلبك بيتحرك قدام عينك<br>من المحل لحد باب العميل <span class="gold">بقوة النسر</span></h1>
-      <p class="lead">المحل يبعت الطلب، الإدارة تقبل وتعيّن أقرب مندوب، والمندوب 🏍️ بيتحرك على خريطة حية لحظة بلحظة لحد التسليم بكود تأكيد — في المنصورة وطلخا وميت غمر وأجا وبلقاس وشربين ودكرنس.</p>
-      <div class="hero-cta"><a class="btn btn-gold" href="#login">دخول النظام</a><a class="btn btn-ghost" href="#how" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.25)">إزاي بيشتغل؟</a></div>
-      <div class="hero-stats">
-        <div class="hstat">${icon('bolt')}<b>طلب فوري</b><span>من المحل لغرفة العمليات في ثواني</span></div>
-        <div class="hstat">${icon('map')}<b>GPS حي</b><span>كل مندوب على الخريطة وهو شغال</span></div>
-        <div class="hstat">${icon('route')}<b>أقرب مندوب</b><span>تعيين تلقائي حسب المسافة</span></div>
-        <div class="hstat">${icon('cash')}<b>تسوية كاش</b><span>تحصيل واضح لكل مندوب ومحل</span></div>
+      <span class="badge"><i></i> توصيل داخل الدقهلية — المنصورة وكل مراكزها</span>
+      <h1>طلبك بيتحرك قدام عينك<br>من المحل لحد باب العميل <em>بقوة النسر</em></h1>
+      <p class="lead">منصة توصيل كاملة: المحل يبعت الطلب، الأدمن يقبله ويعيّن أقرب طيّار،
+        وانت شايف كل طيّار 🏍️ بيتحرك على الخريطة لحظة بلحظة.</p>
+      <div class="hero-feats">
+        ${[['bolt','طلب فوري','يوصل للأدمن في ثواني'],['map','GPS حي','كل طيّار على الخريطة'],
+           ['route','أقرب طيّار','تعيين تلقائي بالمسافة'],['cash','تسوية كاش','تحصيل وأرباح واضحة']]
+          .map(([ic, t, s]) => `<div class="hero-feat">${icon(ic)}<b>${t}</b><span>${s}</span></div>`).join('')}
       </div>
-      <div class="route-visual"><div class="rv-head">${icon('route')} رحلة الطلب دلوقتي <span class="live"><span class="dot-live" style="width:8px;height:8px;border-radius:50%;background:#3ddc84;display:inline-block"></span> تتبع حي</span></div>
-        <div class="route-line">
-          <div class="rv-node"><div class="bubble">🏪</div><b>المحل</b><span>المنصورة</span></div>
-          <div class="rv-track"><span class="moto">🏍️</span></div>
-          <div class="rv-node"><div class="bubble">🦅</div><b>المندوب</b><span>في الطريق</span></div>
-          <div class="rv-track"></div>
-          <div class="rv-node"><div class="bubble">🏠</div><b>العميل</b><span>كود تأكيد</span></div>
-        </div></div>
-      <p class="lead" style="font-size:14px">للتجربة على جهاز واحد: افتح الصفحة في تبويبات مختلفة، كل تبويب بدور مختلف، والبيانات هتتزامن بينهم.</p>
+      <div class="journey"><span>🏪 المحل</span><div class="track"><span class="rider">🏍️</span></div><span>🏠 العميل</span></div>
     </div>
     <div class="login-card" id="login">
-      <div class="login-badge">${EAGLE}</div>
-      ${needsSetup ? `
-      <h2>إعداد أول مرة</h2><p class="hint">اختار الرقم السري للأدمن بنفسك. في النسخة التجريبية الرقم بيتخزن مشفرًا على الجهاز ده بس.</p>
-      <form onsubmit="doSetup(event)" autocomplete="off">
-        <div class="field"><label>رقم الأدمن السري (6 خانات على الأقل)</label><input id="setup-pin" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" value="" required minlength="6" placeholder="••••••"></div>
-        <div class="field"><label>اكتبه تاني للتأكيد</label><input id="setup-pin2" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" value="" required minlength="6" placeholder="••••••"></div>
-        <button class="btn btn-gold btn-block" type="submit">حفظ والدخول كأدمن</button>
-      </form>` : `
-      <h2>أهلًا بيك في النسر</h2><p class="hint">اختار نوع الحساب وادخل الرقم السري</p>
-      <div class="role-tabs">
-        ${[['admin','الأدمن','shield'],['shop','محل','store'],['courier','مندوب','bike']].map(([r,l,ic])=>`<button type="button" class="${loginRole===r?'on':''}" onclick="setRole('${r}')">${icon(ic)}${l}</button>`).join('')}
-      </div>
-      <form onsubmit="doLogin(event)" autocomplete="off">
-        ${loginRole==='shop' ? `<div class="field"><label>المحل</label><select id="login-id">${shopOpts}</select></div>` : ''}
-        ${loginRole==='courier' ? `<div class="field"><label>المندوب</label><select id="login-id">${courierOpts}</select></div>` : ''}
-        <div class="field"><label>الرقم السري</label><input id="login-pin" class="pin-input" type="password" inputmode="numeric" autocomplete="off" value="" required placeholder="••••"></div>
-        <button class="btn btn-gold btn-block" type="submit">دخول النظام</button>
-      </form>
-      <div class="demo-note">أرقام تجريبية: المحل <b>1111</b> — المندوب <b>2222</b>. رقم الأدمن هو اللي اخترته في الإعداد.</div>`}
-      <div class="secure-note">${icon('lock')} دخول آمن برقم سري مشفر — كل حساب بصلاحياته بس</div>
+      <h2>ادخل على حسابك 🦅</h2>
+      <p class="sub">كل دور له صفحته الخاصة — اختار انت مين:</p>
+      <a class="btn btn-navy btn-block" href="#/login/admin" style="margin-bottom:11px;justify-content:flex-start">🦅 دخول الأدمن — غرفة العمليات</a>
+      <a class="btn btn-gold btn-block" href="#/login/shop" style="margin-bottom:11px;justify-content:flex-start">🏪 دخول المحل — ابعت وتابع طلباتك</a>
+      <a class="btn btn-block" href="#/login/courier" style="background:var(--green-soft);color:var(--green);justify-content:flex-start">🏍️ دخول الطيّار — طلباتك وأرباحك</a>
+      <div class="secure-note">${icon('lock')} دخول مشفّر وآمن لكل دور لوحده</div>
     </div>
   </div></section>
-  <section class="section" id="how"><span class="kicker">إزاي بيشتغل</span><h2>من الطلب للتسليم في 3 خطوات</h2>
-    <p class="sub">ثلاث بوابات مربوطة ببعض: المحل، غرفة العمليات، والمندوب — من غير مكالمات ولا لخبطة.</p>
-    <div class="steps">
-      <div class="step"><span class="num">01</span><div class="s-ic">${icon('store')}</div><b>المحل يبعت الطلب</b><p>بيانات العميل والعنوان والتحصيل، والطلب يوصل للإدارة فورًا بتنبيه.</p></div>
-      <div class="step"><span class="num">02</span><div class="s-ic">${icon('shield')}</div><b>الإدارة تعيّن الأقرب</b><p>قبول فوري وتعيين يدوي أو تلقائي لأقرب مندوب متاح على الخريطة الحية.</p></div>
-      <div class="step"><span class="num">03</span><div class="s-ic">${icon('bike')}</div><b>المندوب يسلّم بكود</b><p>GPS شغال طول الطريق، والتسليم ما يتمش غير بكود تأكيد العميل.</p></div>
+  <section class="section" id="how"><h2>إزاي بيشتغل؟</h2><p class="sub">3 خطوات بس من الطلب للتسليم.</p>
+    <div class="grid3">
+      ${[['المحل يبعت الطلب','من صفحته الخاصة: اسم العميل وعنوانه وقيمة التحصيل، والطلب يوصل للأدمن فورًا مع تنبيه صوتي.'],
+         ['الأدمن يقبل ويعيّن','يقبل الطلب ويختار الطيّار بنفسه أو يسيب النظام يختار الأقرب لموقع المحل.'],
+         ['الطيّار يوصل ويسلّم','GPS شغال طول الطريق، والتسليم بكود تأكيد مع العميل، والكاش بيتسوّى في آخر اليوم.']]
+        .map(([t, s], i) => `<div class="feature"><div class="step-num">${i + 1}</div><h3>${t}</h3><p>${s}</p></div>`).join('')}
     </div></section>
-  <section class="section" id="features"><span class="kicker">المميزات</span><h2>كل اللي شركة التوصيل محتاجاه</h2>
-    <p class="sub">تشغيل يومي كامل من مكان واحد، بأرقام واضحة ومتابعة لحظية.</p>
-    <div class="feat-grid">
-      <div class="feat"><div class="s-ic">${icon('map')}</div><b>خريطة حية للمناديب</b><p>كل مندوب 🏍️ بيتحرك على الخريطة، وحالته وآخر ظهوره باينين للإدارة.</p></div>
-      <div class="feat"><div class="s-ic">${icon('users')}</div><b>قوائم مناديب ومحلات</b><p>كروت لكل مندوب ومحل: الحالة، التقييم، الطلبات، الأرباح، واتصال وواتساب.</p></div>
-      <div class="feat"><div class="s-ic">${icon('cash')}</div><b>تسوية كاش وتقارير</b><p>كاش كل مندوب ورسوم التوصيل محسوبة، وتقرير CSV جاهز للتنزيل.</p></div>
-      <div class="feat"><div class="s-ic">${icon('check')}</div><b>كود تأكيد التسليم</b><p>العميل يستلم كود، والمندوب ما يقفلش الطلب غير بيه.</p></div>
-      <div class="feat"><div class="s-ic">${icon('clock')}</div><b>تنبيهات فورية</b><p>صوت وتنبيه مع كل طلب جديد عشان مفيش طلب يضيع.</p></div>
-      <div class="feat"><div class="s-ic">${icon('chart')}</div><b>لوحة أرقام حية</b><p>طلبات النهاردة والشغالة والمناديب المتاحين والرسوم المحققة.</p></div>
+  <section class="section" id="features" style="padding-top:0"><h2>المميزات</h2><p class="sub">كل اللي شركة التوصيل محتاجاه في مكان واحد.</p>
+    <div class="grid3">
+      ${[['map','تتبع حي لكل طيّار','خريطة لحظية بعلامة موتوسيكل واتجاه وسرعة ووقت وصول تقريبي.'],
+         ['store','صفحة لكل محل','كل محل له صفحته وطلباته وحساباته لوحده.'],
+         ['bike','صفحة لكل طيّار','متاح/غير متاح، طلباته، أرباحه، والكاش اللي معاه.'],
+         ['shield','أمان حقيقي','أرقام سرية مشفّرة، جلسات آمنة، وحماية من محاولات الدخول الغلط.'],
+         ['chart','تقارير وتسوية','تصدير CSV وتسوية كاش لكل طيّار بضغطة واحدة.'],
+         ['cash','رسوم حسب المنطقة','رسوم توصيل لكل مركز في الدقهلية قابلة للتعديل.']]
+        .map(([ic, t, s]) => `<div class="feature"><div class="fic">${icon(ic)}</div><h3>${t}</h3><p>${s}</p></div>`).join('')}
     </div></section>
-  <section class="section" style="padding-top:0"><span class="kicker">مناطق التغطية</span><h2>بنوصل داخل الدقهلية</h2>
-    <p class="sub">رسوم توصيل واضحة حسب المنطقة، من المنصورة لآخر مركز في المحافظة.</p>
-    <div class="zones">${ZONES.map(z=>`<div class="zone"><b>${z.name}</b><span>توصيل داخل الدقهلية</span><div class="fee">${money(z.fee)}</div></div>`).join('')}</div></section>
-  <footer class="footer"><div class="footer-in"><div class="logo">${EAGLE}</div>
-    <div><div class="brand-name">النسر للتوصيل</div><div>توصيل داخل الدقهلية — سرعة ودقة ومتابعة لحظية</div></div>
-    <div style="flex:1"></div><a href="#login" style="color:var(--gold2);font-weight:800">دخول النظام</a></div></footer>`;
-
+  <section class="section" id="zones" style="padding-top:0"><h2>بنوصل داخل الدقهلية</h2><p class="sub">رسوم التوصيل حسب المنطقة.</p>
+    <div class="zones-grid">${ZONES.map(z => `<div class="zone-card"><b>📍 ${z.name}</b><span>${money(z.fee)}</span></div>`).join('')}</div>
+  </section>
+  <footer class="footer"><b>🦅 النسر للتوصيل</b><br>توصيل سريع وآمن داخل الدقهلية — المنصورة وكل مراكزها</footer>`;
 }
-window.setRole = r => { loginRole = r; renderLanding(); };
+window.setRole = r => { location.hash = '#/login/' + r; };
 window.doSetup = async e => {
   e.preventDefault();
-  const pin = $('#setup-pin').value, pin2 = $('#setup-pin2').value;
-  if (pin.length < 6) return toast('الرقم لازم 6 خانات على الأقل');
-  if (pin !== pin2) return toast('الرقمين مش زي بعض');
-  db.adminPinHash = await hashPin(pin); save();
-  me = {role:'admin', id:0, name:'الأدمن'};
-  sessionStorage.setItem(KEY + '-me', JSON.stringify(me));
-  firstLoad = true; knownNew.clear();
-  toast('تم تعيين رقم الأدمن، أهلًا بيك');
-  renderDashboard();
+  const f = new FormData(e.target);
+  const pin = String(f.get('pin')), pin2 = String(f.get('pin_confirm'));
+  if (pin.length < 6) return toast('الرقم السري 6 خانات على الأقل', 'err');
+  if (pin !== pin2) return toast('الرقمين مش زي بعض', 'err');
+  try {
+    if (MODE === 'trial') {
+      db.adminPinHash = await hashPin(pin); saveDb(); needsSetup = false;
+      me = {role:'admin', id:0, name:'الأدمن'};
+      sessionStorage.setItem(KEY + '-me', JSON.stringify(me));
+    } else {
+      const d = await api('setup_admin', {method:'POST', body:{pin, pin_confirm:pin2}});
+      me = d.user; needsSetup = false; await refreshPhpData();
+    }
+    toast('أهلًا بيك في النسر 🦅');
+    location.hash = '#/admin/orders'; render();
+  } catch (err) { toast(err.message, 'err'); }
 };
 window.doLogin = async e => {
   e.preventDefault();
-  const pin = $('#login-pin').value, h = await hashPin(pin);
-  if (loginRole === 'admin') {
-    if (h !== db.adminPinHash) return toast('الرقم السري غلط');
-    me = {role:'admin', id:0, name:'الأدمن'};
-  } else {
-    const id = Number($('#login-id').value);
-    const person = loginRole === 'shop' ? shopById(id) : courierById(id);
-    if (!person) return toast('الحساب مش موجود');
-    const ok = person.pinHash ? h === person.pinHash : pin === person.demoPin;
-    if (!ok) return toast('الرقم السري غلط');
-    me = {role:loginRole, id:person.id, name:person.name};
-    if (loginRole === 'courier') { person.online = true; person.lastSeen = 'دلوقتي'; save(); }
-  }
-  sessionStorage.setItem(KEY + '-me', JSON.stringify(me));
-  firstLoad = true; knownNew.clear();
-  toast('أهلًا بيك، ' + me.name);
-  renderDashboard();
+  const f = new FormData(e.target);
+  const pin = String(f.get('pin')), id = Number(f.get('id') || 0);
+  try {
+    if (MODE === 'trial') {
+      if (loginRole === 'admin') {
+        if (await hashPin(pin) !== db.adminPinHash) throw new Error('الرقم السري غلط');
+        me = {role:'admin', id:0, name:'الأدمن'};
+      } else {
+        const list = loginRole === 'shop' ? db.shops : db.couriers;
+        const p = list.find(x => x.id === id);
+        const ok = p && (p.pinHash ? await hashPin(pin) === p.pinHash : pin === p.demoPin);
+        if (!ok) throw new Error('الرقم السري غلط');
+        me = {role:loginRole, id:p.id, name:p.name};
+        if (loginRole === 'courier') { p.online = true; saveDb(); }
+      }
+      sessionStorage.setItem(KEY + '-me', JSON.stringify(me));
+      loadTrial();
+    } else {
+      const d = await api('login', {method:'POST', body:{role:loginRole, id, pin}});
+      me = d.user; await refreshPhpData();
+    }
+    firstLoad = true; checkNewOrders();
+    location.hash = me.role === 'admin' ? '#/admin/orders' : me.role === 'shop' ? '#/shop' : '#/courier';
+    render();
+  } catch (err) { toast(err.message, 'err'); }
+};
+window.logout = async () => {
+  stopGps();
+  if (MODE === 'trial') { me = null; sessionStorage.removeItem(KEY + '-me'); }
+  else { await api('logout', {method:'POST', body:{}}).catch(() => {}); me = null; await loadPhp(); }
+  location.hash = '#/home'; render();
 };
 
-/* ---------- Orders ---------- */
+/* ============================================================
+   الطلبات
+   ============================================================ */
+function orderZone(o) {
+  const shop = shopById(o.shop_id);
+  return shop?.zone || ZONES.find(z => String(o.customer_address || '').includes(z.name))?.name || '';
+}
+function filteredOrders(list) {
+  const q = filters.q.trim().toLowerCase();
+  return list.filter(o => {
+    if (filters.status !== 'all' && o.status !== filters.status) return false;
+    if (filters.zone !== 'all' && orderZone(o) !== filters.zone) return false;
+    if (q && ![o.code, o.customer_name, o.customer_phone, o.customer_address, o.details, shopById(o.shop_id)?.name]
+      .join(' ').toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+function ordersToolbar(withCsv) {
+  return `<div class="toolbar">
+    <div class="search">${icon('route')}<input id="order-search" type="search" placeholder="ابحث برقم الطلب أو العميل أو الهاتف…"
+      value="${esc(filters.q)}" oninput="setFilter('q',this.value)"></div>
+    <select aria-label="فلتر الحالة" onchange="setFilter('status',this.value)">
+      <option value="all" ${filters.status === 'all' ? 'selected' : ''}>كل الحالات</option>
+      ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${filters.status === k ? 'selected' : ''}>${v}</option>`).join('')}
+    </select>
+    <select aria-label="فلتر المنطقة" onchange="setFilter('zone',this.value)">
+      <option value="all" ${filters.zone === 'all' ? 'selected' : ''}>كل مناطق الدقهلية</option>
+      ${ZONES.map(z => `<option ${filters.zone === z.name ? 'selected' : ''}>${z.name}</option>`).join('')}
+    </select>
+    ${withCsv ? `<button class="btn btn-ghost" onclick="exportCsv()">${icon('chart')} تصدير CSV</button>` : ''}
+  </div>`;
+}
+window.setFilter = (k, v) => {
+  filters[k] = v; render();
+  if (k === 'q') { const s = $('#order-search'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
+};
+window.exportCsv = () => {
+  if (MODE === 'php') { location.href = 'api.php?action=report_csv'; return; }
+  const rows = [['الكود','المحل','الطيّار','العميل','الهاتف','العنوان','التحصيل','رسوم التوصيل','الحالة','التاريخ'],
+    ...orders.map(o => [o.code, shopById(o.shop_id)?.name || '', courierById(o.courier_id)?.name || '',
+      o.customer_name, o.customer_phone, o.customer_address, o.cod_amount, o.delivery_fee, STATUS[o.status] || o.status, o.created_at || ''])];
+  const csv = '﻿' + rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}));
+  a.download = 'al-nesr-orders.csv'; a.click(); URL.revokeObjectURL(a.href);
+};
 function timeline(status) {
-  if (status === 'rejected') return `<div class="small" style="color:var(--red);font-weight:700;margin-top:10px">الطلب اترفض من الإدارة</div>`;
+  if (status === 'rejected') return '';
   const idx = STEPS.indexOf(status);
-  return `<div class="timeline">${STEPS.map((s,i) =>
-    `<div class="tstep ${i<=idx?'done':''}">${STEP_LABEL[s]}</div>`).join('')}</div>`;
+  return `<div class="timeline">${STEPS.map((s, i) =>
+    `<div class="tl-step ${i < idx ? 'done' : i === idx ? 'now' : ''}"><i></i>${STEP_LABEL[s]}</div>`).join('')}</div>`;
 }
 function orderCard(o) {
-  const shop = shopById(o.shop_id), courier = o.courier_id ? courierById(o.courier_id) : null;
-  const courierOpts = db.couriers.filter(c => c.online)
-    .map(c => `<option value="${c.id}">${esc(c.name)} — ${distKm(shop, c).toFixed(1)} كم</option>`).join('');
+  const shop = shopById(o.shop_id), courier = courierById(o.courier_id);
+  const zone = orderZone(o);
+  let eta = '';
+  if (courier && courier.lat != null && ['assigned','picked'].includes(o.status)) {
+    const target = o.status === 'picked' ? custPoint(o, shop) : shop;
+    if (target) { const km = distKm(courier, target); if (km < 200) eta = `⏱ وصول تقريبي ${etaMins(km)} دقيقة · ${km.toFixed(1)} كم`; }
+  }
   let actions = '';
-  if (me.role === 'admin' && o.status === 'new') actions = `
-    <button class="btn btn-green btn-sm" onclick="orderAct(${o.id},'accept')">قبول الطلب</button>
-    <button class="btn btn-red btn-sm" onclick="orderAct(${o.id},'reject')">رفض</button>`;
-  if (me.role === 'admin' && ['accepted','assigned'].includes(o.status)) actions = `
-    <select class="assign" id="assign-${o.id}"><option value="">اختر مندوب متاح…</option>${courierOpts}</select>
-    <button class="btn btn-navy btn-sm" onclick="assignOrder(${o.id})">تعيين</button>
-    <button class="btn btn-gold btn-sm" onclick="orderAct(${o.id},'auto_assign')">الأقرب تلقائيًا</button>`;
-  if (me.role === 'courier' && o.status === 'assigned') actions =
-    `<button class="btn btn-navy btn-sm" onclick="orderAct(${o.id},'picked')">استلمت الطلب</button>`;
-  if (me.role === 'courier' && o.status === 'picked') actions = `
-    <input id="confirm-${o.id}" placeholder="كود تأكيد العميل" inputmode="numeric" style="width:170px;padding:8px 11px">
-    <button class="btn btn-green btn-sm" onclick="deliverOrder(${o.id})">تم التسليم</button>`;
-  const wa = o.customer_phone ? `<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://wa.me/2${esc(o.customer_phone.replace(/\D/g,''))}">واتساب العميل</a>
-    <a class="btn btn-ghost btn-sm" href="tel:${esc(o.customer_phone)}">اتصال</a>` : '';
-  return `<article class="order-card ${o.status==='new'?'flash':''}">
+  if (me.role === 'admin') {
+    if (o.status === 'new') actions = `
+      <button class="btn btn-gold btn-sm" onclick="orderAct(${o.id},'accept')">${icon('check')} قبول الطلب</button>
+      <button class="btn btn-red btn-sm" onclick="orderAct(${o.id},'reject')">رفض</button>`;
+    else if (o.status === 'accepted') {
+      const opts = couriers.filter(c => c.lat != null)
+        .sort((a, b) => distKm(a, shop) - distKm(b, shop))
+        .map(c => `<option value="${c.id}">${isOnline(c) ? '🟢' : '⚪'} ${esc(c.name)} — ${distKm(c, shop).toFixed(1)} كم</option>`).join('');
+      actions = `<select id="assign-${o.id}">${opts}</select>
+        <button class="btn btn-navy btn-sm" onclick="assignOrder(${o.id})">🏍️ تعيين الطيّار</button>
+        <button class="btn btn-gold btn-sm" onclick="orderAct(${o.id},'auto_assign')">${icon('bolt')} الأقرب تلقائيًا</button>`;
+    }
+  }
+  if (me.role === 'courier') {
+    const cust = custPoint(o, shop);
+    const nav = cust ? `<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener"
+      href="https://www.google.com/maps/dir/?api=1&destination=${cust.lat},${cust.lng}">🧭 اتجاهات للعميل</a>` : '';
+    if (o.status === 'assigned') actions = `<button class="btn btn-gold btn-sm" onclick="orderAct(${o.id},'picked')">📦 استلمت الطلب — في الطريق</button>${nav}`;
+    else if (o.status === 'picked') actions = `
+      <input id="confirm-${o.id}" inputmode="numeric" maxlength="4" placeholder="كود التأكيد"
+        style="width:130px;border:1.5px solid var(--line);border-radius:12px;padding:10px;text-align:center;font-weight:900;letter-spacing:4px">
+      <button class="btn btn-green btn-sm" onclick="deliverOrder(${o.id})">${icon('check')} تم التسليم</button>${nav}`;
+  }
+  return `<article class="order" id="order-${o.id}">
     <div class="order-top">
       <span class="order-code">${esc(o.code)}</span>
-      <span class="badge b-${o.status}">${STATUS[o.status] || o.status}</span>
-      ${o.is_demo ? '<span class="badge b-demo">تجريبي</span>' : ''}
+      <span class="pill ${o.status}">${STATUS[o.status] || o.status}</span>
+      ${zone ? `<span class="chip">📍 ${esc(zone)}</span>` : ''}
+      ${eta ? `<span class="chip">${eta}</span>` : ''}
       <div class="spacer"></div>
-      <span class="order-amount"><span class="money">${money(o.cod_amount)}</span><span class="fee">تحصيل · رسوم ${money(o.delivery_fee)}</span></span>
+      <span class="muted small">${esc(o.created_at || '')}</span>
     </div>
-    ${etaText(o,shop,courier)?`<div class="eta-chip">${etaText(o,shop,courier)}</div>`:''}${orderZone(o,shop)?`<span class="zone-chip">📍 ${esc(orderZone(o,shop))}</span>`:''}
-    ${timeline(o.status)}
     <div class="kv">
-      <div><b>المحل</b>${esc(shop?.name || '')}</div>
-      <div><b>المندوب</b>${esc(courier?.name || 'لسه ما اتعيّنش')}</div>
-      <div><b>العميل</b>${esc(o.customer_name)} — ${esc(o.customer_phone)}</div>
-      <div><b>العنوان</b>${esc(o.customer_address)}</div>
-      ${o.details ? `<div style="grid-column:1/-1"><b>تفاصيل الطلب</b>${esc(o.details)}</div>` : ''}
+      <div><span>المحل</span>🏪 ${esc(shop?.name || o.shop_name || '—')}</div>
+      <div><span>العميل</span>${esc(o.customer_name)}</div>
+      <div><span>الهاتف</span><a href="tel:${esc(o.customer_phone)}" dir="ltr">${esc(o.customer_phone)}</a></div>
+      <div><span>العنوان</span>${esc(o.customer_address)}</div>
+      ${o.details ? `<div><span>التفاصيل</span>${esc(o.details)}</div>` : ''}
+      <div><span>التحصيل من العميل</span><b>${money(o.cod_amount)}</b></div>
+      <div><span>رسوم التوصيل</span><b>${money(o.delivery_fee)}</b></div>
+      <div><span>الطيّار</span>${courier ? '🏍️ ' + esc(courier.name) : 'لسه ما اتعيّنش'}</div>
     </div>
-    ${me.role !== 'courier' && o.confirm_code && o.status !== 'delivered' ? `
-      <div class="confirm-box"><span class="small muted">كود تأكيد التسليم<br>(يوصله للعميل)</span><span class="code">${esc(o.confirm_code)}</span></div>` : ''}
-    <div class="actions" style="margin-top:14px">${actions}${me.role==='courier'?`<a class="btn btn-gold btn-sm" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(o.customer_address+', الدقهلية')}">🧭 اتجاهات للعميل</a>`:''}${me.role !== 'shop' ? wa : ''}</div>
+    ${timeline(o.status)}
+    ${me.role !== 'courier' && o.confirm_code && !['delivered','rejected'].includes(o.status)
+      ? `<div class="confirm-box">🔐 كود تأكيد التسليم: <b>${esc(o.confirm_code)}</b> — العميل يقوله للطيّار عند الاستلام</div>` : ''}
+    ${actions ? `<div class="actions">${actions}</div>` : ''}
   </article>`;
 }
-window.orderAct = (id, act) => {
-  const o = db.orders.find(x => x.id === id); if (!o) return;
+function ordersListHtml(list) {
+  const shown = filteredOrders(list);
+  if (!list.length) return emptyState('📦', 'مفيش طلبات لسه', 'أول ما يوصل طلب هيظهر هنا فورًا.');
+  if (!shown.length) return emptyState('🔎', 'مفيش نتائج للفلتر ده', 'جرّب تغيّر البحث أو الحالة أو المنطقة.');
+  return `<p class="muted small" style="margin:0 0 12px">عرض ${shown.length} من ${list.length} طلب</p>` + shown.map(orderCard).join('');
+}
+async function mutate(fn, msg) {
+  try { await fn(); await refreshData(); render(); if (msg) toast(msg); }
+  catch (err) { toast(err.message, 'err'); }
+}
+window.orderAct = (id, act) => mutate(async () => {
+  if (MODE === 'php') { await api('order_action', {method:'POST', body:{id, act}}); return; }
+  const o = db.orders.find(x => x.id === id); if (!o) throw new Error('الطلب مش موجود');
   if (act === 'accept') o.status = 'accepted';
-  if (act === 'reject') o.status = 'rejected';
-  if (act === 'picked') o.status = 'picked';
-  if (act === 'auto_assign') {
+  else if (act === 'reject') o.status = 'rejected';
+  else if (act === 'picked') o.status = 'picked';
+  else if (act === 'auto_assign') {
     const shop = shopById(o.shop_id);
-    const avail = db.couriers.filter(c => c.online && c.lat != null)
-      .sort((a,b) => distKm(shop,a) - distKm(shop,b));
-    if (!avail.length) return toast('مفيش مندوب متاح دلوقتي');
-    o.courier_id = avail[0].id; o.status = 'assigned';
-    toast('اتعيّن ' + avail[0].name + ' — على بعد ' + distKm(shop, avail[0]).toFixed(1) + ' كم من المحل');
+    const best = db.couriers.filter(c => c.online && c.lat != null)
+      .sort((a, b) => distKm(a, shop) - distKm(b, shop))[0];
+    if (!best) throw new Error('مفيش طيّار متاح بموقع معروف');
+    o.courier_id = best.id; o.status = 'assigned';
+    toast(`اتعيّن ${best.name} 🏍️`);
   }
-  save(); refresh();
-};
-window.assignOrder = id => {
-  const cid = Number($('#assign-' + id).value);
-  if (!cid) return toast('اختار مندوب الأول');
+  saveDb();
+}, act === 'accept' ? 'اتقبل الطلب ✅' : act === 'reject' ? 'اترفض الطلب' : act === 'picked' ? 'في الطريق للعميل 🏍️' : '');
+window.assignOrder = id => mutate(async () => {
+  const cid = Number($('#assign-' + id)?.value);
+  if (!cid) throw new Error('اختار طيّار الأول');
+  if (MODE === 'php') { await api('order_action', {method:'POST', body:{id, act:'assign', courier_id:cid}}); return; }
   const o = db.orders.find(x => x.id === id);
-  o.courier_id = cid; o.status = 'assigned'; save();
-  toast('اتعيّن المندوب'); refresh();
-};
-window.deliverOrder = id => {
+  o.courier_id = cid; o.status = 'assigned'; saveDb();
+}, 'اتعيّن الطيّار 🏍️');
+window.deliverOrder = id => mutate(async () => {
+  const code = $('#confirm-' + id)?.value.trim();
+  if (!code) throw new Error('اكتب كود التأكيد اللي مع العميل');
+  if (MODE === 'php') { await api('order_action', {method:'POST', body:{id, act:'delivered', confirm_code:code}}); return; }
   const o = db.orders.find(x => x.id === id);
-  if ($('#confirm-' + id).value.trim() !== o.confirm_code) return toast('كود التأكيد غلط');
-  o.status = 'delivered'; o.delivered_at = new Date().toISOString(); save();
-  toast('تم التسليم، أحسنت'); refresh();
+  if (String(o.confirm_code) !== code) throw new Error('كود التأكيد غلط');
+  o.status = 'delivered'; saveDb();
+}, 'تم التوصيل 🎉');
+
+/* ============================================================
+   صفحات الأدمن — كل قسم صفحة لوحده
+   ============================================================ */
+function stats() {
+  const done = orders.filter(o => o.status === 'delivered');
+  return {
+    total: orders.length,
+    fresh: orders.filter(o => o.status === 'new').length,
+    active: orders.filter(o => ['accepted','assigned','picked'].includes(o.status)).length,
+    delivered: done.length,
+    fees: done.reduce((s, o) => s + num(o.delivery_fee), 0),
+    online: couriers.filter(isOnline).length
+  };
+}
+function viewAdminOrders(route) {
+  const s = stats();
+  return shell(route, `
+    ${pageHead('الطلبات 📦', 'كل طلبات المحلات لحظة بلحظة — الطلب الجديد بيوصلك بتنبيه صوتي.')}
+    <div class="kpis">
+      ${kpi('box','var(--amber-soft)','var(--amber)', s.fresh, 'طلب جديد مستني قبول')}
+      ${kpi('route','var(--blue-soft)','var(--blue)', s.active, 'طلب شغال دلوقتي')}
+      ${kpi('check','var(--green-soft)','var(--green)', s.delivered, 'طلب اتسلّم')}
+      ${kpi('cash','var(--gold-soft)','var(--amber)', money(s.fees), 'إجمالي رسوم التوصيل')}
+    </div>
+    ${ordersToolbar(true)}
+    ${ordersListHtml(orders)}`);
+}
+function courierStats(c) {
+  const list = orders.filter(o => String(o.courier_id) === String(c.id));
+  const done = list.filter(o => o.status === 'delivered');
+  return {
+    done: done.length,
+    fees: done.reduce((s, o) => s + num(o.delivery_fee), 0),
+    cash: done.filter(o => !num(o.settled)).reduce((s, o) => s + num(o.cod_amount), 0)
+  };
+}
+function shopStats(sh) {
+  const list = orders.filter(o => String(o.shop_id) === String(sh.id));
+  const done = list.filter(o => o.status === 'delivered');
+  return {total: list.length, done: done.length, cod: done.reduce((s, o) => s + num(o.cod_amount), 0)};
+}
+function peopleToolbar(kind) {
+  return `<div class="toolbar">
+    <select onchange="peopleZone=this.value;render()" aria-label="فلتر منطقة">
+      <option value="all" ${peopleZone === 'all' ? 'selected' : ''}>كل مناطق الدقهلية</option>
+      ${ZONES.map(z => `<option ${peopleZone === z.name ? 'selected' : ''}>${z.name}</option>`).join('')}
+    </select><div class="spacer"></div>
+    <button class="btn btn-gold" onclick="openPersonModal('${kind}')">${icon('plus')} إضافة ${kind === 'shop' ? 'محل' : 'طيّار'}</button>
+  </div>`;
+}
+function viewAdminCouriers(route) {
+  const list = couriers.filter(c => peopleZone === 'all' || c.zone === peopleZone);
+  return shell(route, `
+    ${pageHead('الطيّارين 🏍️', `${couriers.filter(isOnline).length} متاح دلوقتي من ${couriers.length} طيّار.`)}
+    ${peopleToolbar('courier')}
+    ${list.length ? `<div class="people-grid">${list.map(c => {
+      const st = courierStats(c), on = isOnline(c), active = activeOrderFor(c.id);
+      return `<div class="person">
+        <div class="person-top">
+          <div class="person-ava">🏍️<span class="dot ${on ? 'on' : ''}"></span></div>
+          <div><h4>${esc(c.name)} ${c.is_demo ? '<span class="chip">تجريبي</span>' : ''}</h4>
+            <div class="muted small">${esc(c.vehicle || 'موتوسيكل')} · 📍 ${esc(c.zone || 'الدقهلية')} · ${ratingHtml(c)}</div>
+            <div class="small" style="font-weight:900;color:${on ? 'var(--green)' : 'var(--muted)'}">
+              ${on ? (active ? '🟢 في طلب شغال' : '🟢 متاح') : '⚪ غير متاح'}</div></div>
+        </div>
+        <div class="person-meta">
+          <div><b>${st.done}</b><span>تسليم</span></div>
+          <div><b>${money(st.fees)}</b><span>أرباح توصيل</span></div>
+          <div><b>${money(st.cash)}</b><span>كاش معاه</span></div>
+        </div>
+        <div class="actions" style="margin:0">${contactBtns(c.phone)}
+          <a class="btn btn-navy btn-sm" href="#/admin/tracking" onclick="selectCourier('${c.id}')">🗺️ على الخريطة</a>
+          <button class="btn btn-ghost btn-sm" onclick="openPersonModal('courier','${c.id}')">تعديل</button>
+        </div></div>`;
+    }).join('')}</div>` : emptyState('🏍️', 'مفيش طيّارين في المنطقة دي', 'غيّر فلتر المنطقة أو ضيف طيّار جديد.')}`);
+}
+function viewAdminShops(route) {
+  const list = shops.filter(s => peopleZone === 'all' || s.zone === peopleZone);
+  return shell(route, `
+    ${pageHead('المحلات 🏪', `${shops.length} محل شغال مع النسر داخل الدقهلية.`)}
+    ${peopleToolbar('shop')}
+    ${list.length ? `<div class="people-grid">${list.map(sh => {
+      const st = shopStats(sh);
+      return `<div class="person">
+        <div class="person-top">
+          <div class="person-ava">🏪</div>
+          <div><h4>${esc(sh.name)} ${sh.is_demo ? '<span class="chip">تجريبي</span>' : ''}</h4>
+            <div class="muted small">📍 ${esc(sh.address || sh.zone || 'الدقهلية')} · ${ratingHtml(sh)}</div>
+            <div class="small muted">${esc(sh.zone || '')} · رسوم توصيل ${money(ZONES.find(z => z.name === sh.zone)?.fee || 35)}</div></div>
+        </div>
+        <div class="person-meta">
+          <div><b>${st.total}</b><span>طلب</span></div>
+          <div><b>${st.done}</b><span>اتسلّم</span></div>
+          <div><b>${money(st.cod)}</b><span>تحصيل</span></div>
+        </div>
+        <div class="actions" style="margin:0">${contactBtns(sh.phone)}
+          <button class="btn btn-ghost btn-sm" onclick="openPersonModal('shop','${sh.id}')">تعديل</button>
+        </div></div>`;
+    }).join('')}</div>` : emptyState('🏪', 'مفيش محلات في المنطقة دي', 'غيّر فلتر المنطقة أو ضيف محل جديد.')}`);
+}
+function viewAdminSettings(route) {
+  const settleRows = couriers.map(c => ({c, st: courierStats(c)})).filter(x => x.st.done > 0);
+  return shell(route, `
+    ${pageHead('الإعدادات ⚙️', 'رسوم المناطق، تسوية الكاش، وإدارة الحسابات.')}
+    <div class="card"><div class="card-head"><span class="h-ic">${icon('cash')}</span><h3>رسوم التوصيل حسب المنطقة</h3></div>
+      <div class="card-body">
+        <p class="muted small" style="margin-top:0">الرسوم بتظهر في الصفحة الرئيسية وبتتطبق على طلبات المحلات في كل منطقة.</p>
+        <form onsubmit="saveFees(event)"><div class="fees-grid">
+          ${ZONES.map(z => `<div class="field"><label>📍 ${z.name} (ج.م)</label>
+            <input type="number" min="0" step="1" data-fee-zone="${z.name}" value="${z.fee}"></div>`).join('')}
+        </div><div class="actions">
+          <button class="btn btn-gold" type="submit">حفظ الرسوم</button>
+          <button class="btn btn-ghost" type="button" onclick="resetFees()">رجوع للافتراضي</button>
+        </div></form>
+      </div></div>
+    <div class="card"><div class="card-head"><span class="h-ic">${icon('users')}</span><h3>تسوية كاش الطيّارين</h3>
+      <div class="spacer"></div><button class="btn btn-ghost btn-sm" onclick="exportCsv()">${icon('chart')} تقرير CSV</button></div>
+      <div class="tbl-wrap"><table class="tbl">
+        <tr><th>الطيّار</th><th>تسليمات</th><th>أرباح توصيل</th><th>كاش لسه معاه</th><th></th></tr>
+        ${settleRows.length ? settleRows.map(({c, st}) => `<tr>
+          <td>🏍️ <b>${esc(c.name)}</b></td><td>${st.done}</td><td>${money(st.fees)}</td>
+          <td><b>${money(st.cash)}</b></td>
+          <td>${st.cash > 0 ? `<button class="btn btn-green btn-sm" onclick="settleCourier('${c.id}')">تسوية</button>` : '<span class="pill delivered">متسوّي</span>'}</td>
+        </tr>`).join('') : '<tr><td colspan="5" class="muted">لسه مفيش تسليمات للتسوية.</td></tr>'}
+      </table></div></div>
+    ${MODE === 'trial' ? `<div class="card"><div class="card-head"><span class="h-ic">${icon('gear')}</span><h3>النسخة التجريبية</h3></div>
+      <div class="card-body"><p class="muted small" style="margin-top:0">البيانات محفوظة على الجهاز ده بس. تقدر ترجع كل حاجة من الأول:</p>
+      <button class="btn btn-red" onclick="resetTrial()">تصفير النسخة التجريبية</button></div></div>` : ''}`);
+}
+window.saveFees = e => {
+  e.preventDefault();
+  const f = {};
+  document.querySelectorAll('[data-fee-zone]').forEach(i => {
+    const v = Number(i.value);
+    if (v > 0) { f[i.dataset.feeZone] = v; const z = ZONES.find(x => x.name === i.dataset.feeZone); if (z) z.fee = v; }
+  });
+  localStorage.setItem('al-nesr-fees-v1', JSON.stringify(f));
+  toast('اتحفظت رسوم المناطق ✅');
 };
+window.resetFees = () => { localStorage.removeItem('al-nesr-fees-v1'); toast('رجعت الرسوم الافتراضية — حدّث الصفحة'); };
+window.settleCourier = id => mutate(async () => {
+  if (MODE === 'php') { await api('settle', {method:'POST', body:{courier_id:Number(id)}}); return; }
+  db.orders.forEach(o => { if (String(o.courier_id) === String(id) && o.status === 'delivered') o.settled = 1; });
+  saveDb();
+}, 'اتسوّى الكاش ✅');
+window.resetTrial = () => {
+  if (!confirm('متأكد؟ كل بيانات التجربة على الجهاز ده هتتمسح.')) return;
+  localStorage.removeItem(KEY); sessionStorage.removeItem(KEY + '-me');
+  me = null; loadTrial(); location.hash = '#/home'; render();
+};
+
+/* ---------- إضافة / تعديل محل أو طيّار ---------- */
+window.openPersonModal = (kind, id) => {
+  const p = id ? (kind === 'shop' ? shopById(id) : courierById(id)) : null;
+  const zoneOpts = ZONES.map(z => `<option ${p?.zone === z.name ? 'selected' : ''}>${z.name}</option>`).join('');
+  const div = document.createElement('div');
+  div.className = 'modal-bg'; div.id = 'modal-bg';
+  div.innerHTML = `<div class="modal">
+    <h3>${p ? 'تعديل' : 'إضافة'} ${kind === 'shop' ? 'محل 🏪' : 'طيّار 🏍️'}</h3>
+    <form onsubmit="savePerson(event,'${kind}','${id || ''}')">
+      <div class="field"><label>الاسم</label><input name="name" required value="${esc(p?.name || '')}"></div>
+      <div class="form-grid">
+        <div class="field"><label>رقم الهاتف</label><input name="phone" inputmode="tel" value="${esc(p?.phone || '')}"></div>
+        <div class="field"><label>المنطقة</label><select name="zone">${zoneOpts}</select></div>
+      </div>
+      ${kind === 'shop'
+        ? `<div class="field"><label>العنوان</label><input name="address" value="${esc(p?.address || '')}"></div>`
+        : `<div class="field"><label>المركبة</label><select name="vehicle">
+             ${['موتوسيكل','عجلة','عربية'].map(v => `<option ${p?.vehicle === v ? 'selected' : ''}>${v}</option>`).join('')}
+           </select></div>`}
+      <div class="form-grid">
+        <div class="field"><label>التقييم (0 - 5)</label>
+          <input name="rating" type="number" min="0" max="5" step="0.1" value="${p?.rating || 0}"></div>
+        <div class="field"><label>الرقم السري ${p ? '(سيبه فاضي لو مش هتغيّره)' : ''}</label>
+          <input name="pin" inputmode="numeric" ${p ? '' : 'required minlength="4"'} placeholder="4 أرقام على الأقل"></div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-gold" type="submit" style="flex:1">${p ? 'حفظ التعديل' : 'إضافة'}</button>
+        <button class="btn btn-ghost" type="button" onclick="closeModal()">إلغاء</button>
+      </div>
+    </form></div>`;
+  div.addEventListener('click', e => { if (e.target === div) closeModal(); });
+  document.body.appendChild(div);
+};
+window.closeModal = () => $('#modal-bg')?.remove();
+window.savePerson = (e, kind, id) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const data = {
+    name: String(f.get('name')).trim(), phone: String(f.get('phone') || ''),
+    zone: String(f.get('zone')), rating: Number(f.get('rating') || 0),
+    address: String(f.get('address') || ''), vehicle: String(f.get('vehicle') || 'موتوسيكل'),
+    pin: String(f.get('pin') || '')
+  };
+  mutate(async () => {
+    if (MODE === 'php') {
+      if (id) await api('update_person', {method:'POST', body:{kind, id:Number(id), ...data}});
+      else {
+        const z = ZONES.find(x => x.name === data.zone);
+        await api(kind === 'shop' ? 'create_shop' : 'create_courier',
+          {method:'POST', body:{...data, lat:z?.lat, lng:z?.lng}});
+        if (kind === 'courier' || data.zone) { /* المنطقة بتتظبط بالتعديل بعد الإنشاء */ }
+      }
+      return;
+    }
+    const list = kind === 'shop' ? db.shops : db.couriers;
+    if (id) {
+      const p = list.find(x => String(x.id) === String(id));
+      Object.assign(p, data);
+      if (data.pin) { p.pinHash = await hashPin(data.pin); p.demoPin = null; }
+      delete p.pin;
+    } else {
+      const z = ZONES.find(x => x.name === data.zone) || ZONES[0];
+      const p = {id: db.nextId++, ...data, lat:z.lat, lng:z.lng, rating:data.rating,
+        pinHash: await hashPin(data.pin), demoPin:null, is_demo:false};
+      delete p.pin;
+      if (kind === 'courier') { p.online = false; p.lastSeen = 'لسه ما دخلش'; }
+      list.push(p);
+    }
+    saveDb();
+  }, id ? 'اتحفظ التعديل ✅' : 'اتضاف بنجاح ✅').then(closeModal);
+};
+
+/* ============================================================
+   صفحات المحل — لوحة وطلب جديد وطلبات وتتبع، كل واحدة لوحدها
+   ============================================================ */
+function viewShopHome(route) {
+  const shop = shopById(me.id);
+  const mine = visibleOrders();
+  const st = shop ? shopStats(shop) : {total:0, done:0, cod:0};
+  const active = mine.filter(o => ['new','accepted','assigned','picked'].includes(o.status));
+  return shell(route, `
+    ${pageHead(`أهلًا ${esc(me.name)} 🏪`, `صفحتك الخاصة · 📍 ${esc(shop?.zone || 'الدقهلية')} · رسوم توصيل منطقتك ${money(ZONES.find(z => z.name === shop?.zone)?.fee || 35)}`,
+      `<a class="btn btn-gold" href="#/shop/new">${icon('plus')} طلب جديد</a>`)}
+    <div class="kpis">
+      ${kpi('box','var(--amber-soft)','var(--amber)', active.length, 'طلب شغال دلوقتي')}
+      ${kpi('check','var(--green-soft)','var(--green)', st.done, 'طلب اتسلّم')}
+      ${kpi('chart','var(--blue-soft)','var(--blue)', st.total, 'إجمالي طلباتك')}
+      ${kpi('cash','var(--gold-soft)','var(--amber)', money(st.cod), 'تحصيل اتسلّم')}
+    </div>
+    <div class="card"><div class="card-head"><span class="h-ic">${icon('route')}</span><h3>الطلبات الشغالة</h3>
+      <div class="spacer"></div><a class="btn btn-ghost btn-sm" href="#/shop/orders">كل طلباتي</a></div>
+      <div class="card-body">${active.length ? active.map(orderCard).join('')
+        : '<div class="empty"><div class="big">🦅</div><b>مفيش طلبات شغالة</b>ابعت طلب جديد وهيوصل للأدمن فورًا.</div>'}</div></div>`);
+}
+function viewShopNew(route) {
+  const shop = shopById(me.id);
+  const fee = ZONES.find(z => z.name === shop?.zone)?.fee || 35;
+  return shell(route, `
+    ${pageHead('طلب توصيل جديد 📦', 'املأ بيانات العميل والطلب هيوصل للأدمن في نفس اللحظة.')}
+    <div class="card"><div class="card-body">
+      <form onsubmit="createOrder(event)">
+        <div class="form-grid">
+          <div class="field"><label>اسم العميل *</label><input name="customer_name" required></div>
+          <div class="field"><label>رقم هاتف العميل *</label><input name="customer_phone" inputmode="tel" required></div>
+        </div>
+        <div class="field"><label>عنوان العميل بالتفصيل *</label>
+          <input name="customer_address" required placeholder="الشارع، علامة مميزة، المنطقة"></div>
+        <div class="field"><label>تفاصيل الطلب</label>
+          <textarea name="details" rows="3" placeholder="إيه اللي هيتوصّل؟"></textarea></div>
+        <div class="form-grid">
+          <div class="field"><label>التحصيل من العميل (ج.م)</label>
+            <input name="cod_amount" type="number" min="0" step="1" value="0"></div>
+          <div class="field"><label>رسوم التوصيل (ج.م)</label>
+            <input name="delivery_fee" type="number" min="0" step="1" value="${fee}">
+            <span class="muted small">رسوم منطقة ${esc(shop?.zone || 'المنصورة')} الافتراضية</span></div>
+        </div>
+        <button class="btn btn-gold btn-block" type="submit">🦅 إرسال الطلب للأدمن</button>
+      </form>
+    </div></div>`);
+}
 window.createOrder = e => {
   e.preventDefault();
-  const feeInput = Number($('#o-fee').value);
-  const o = {
-    id: db.nextId++, code: 'DLV-' + (++db.seq), shop_id: me.id, courier_id: null,
-    customer_name: $('#o-cust').value.trim(), customer_phone: $('#o-phone').value.trim(),
-    customer_address: $('#o-addr').value.trim(), details: $('#o-details').value.trim(),
-    cod_amount: Number($('#o-cod').value) || 0,
-    delivery_fee: feeInput > 0 ? feeInput : (ZONES.find(z=>z.name===shopById(me.id)?.zone)?.fee || 35),
-    confirm_code: String(Math.floor(1000 + Math.random() * 9000)),
-    drop_lat: null, drop_lng: null, status: 'new', settled: false, is_demo: !!shopById(me.id)?.is_demo,
-    created_at: new Date().toISOString()
+  const f = new FormData(e.target);
+  const data = {
+    customer_name: String(f.get('customer_name')).trim(),
+    customer_phone: String(f.get('customer_phone')).trim(),
+    customer_address: String(f.get('customer_address')).trim(),
+    details: String(f.get('details') || ''),
+    cod_amount: Number(f.get('cod_amount') || 0),
+    delivery_fee: Number(f.get('delivery_fee') || 0)
   };
-  const cp=custPoint(o, shopById(me.id)); if(cp){o.drop_lat=cp.lat;o.drop_lng=cp.lng;} db.orders.push(o); save();
-  toast('اتبعت الطلب ' + o.code + ' — كود التأكيد ' + o.confirm_code);
-  e.target.reset(); refresh();
-};
-
-/* ---------- Admin bits ---------- */
-function statsHtml(){
-  const today=new Date().toDateString();
-  const s={new_orders:db.orders.filter(o=>o.status==='new').length,today_orders:db.orders.filter(o=>new Date(o.created_at).toDateString()===today).length,active_orders:db.orders.filter(o=>['accepted','assigned','picked'].includes(o.status)).length,online_couriers:db.couriers.filter(c=>c.online).length,fees_total:db.orders.filter(o=>o.status==='delivered').reduce((a,o)=>a+o.delivery_fee,0)};
-  const items=[['bolt',s.new_orders,'طلبات جديدة مستنية قبول',1],['box',s.today_orders,'طلبات النهاردة',0],['route',s.active_orders,'طلبات شغالة دلوقتي',0],['bike',s.online_couriers,'مندوب متاح الآن',0],['cash',money(s.fees_total),'رسوم توصيل محققة',0]];
-  return `<div class="stats">${items.map(([ic,v,k,hot])=>`<div class="stat ${hot?'hot':''}"><div class="kpi-ic">${icon(ic)}</div><div class="v">${v}</div><div class="k">${k}</div></div>`).join('')}</div>`;
-}
-
-function settlementHtml() {
-  const rows = db.couriers.map(c => {
-    const done = db.orders.filter(o => o.courier_id === c.id && o.status === 'delivered');
-    const cash = done.filter(o => !o.settled).reduce((a,o) => a + o.cod_amount, 0);
-    const fees = done.reduce((a,o) => a + o.delivery_fee, 0);
-    return `<tr><td><b>${esc(c.name)}</b>${c.is_demo?' <span class="badge b-demo">تجريبي</span>':''}</td>
-      <td>${done.length}</td><td class="money">${money(cash)}</td><td class="money">${money(fees)}</td>
-      <td>${cash > 0 ? `<button class="btn btn-navy btn-sm" onclick="settle(${c.id})">تسوية الكاش</button>` : '<span class="muted small">متسوي</span>'}</td></tr>`;
-  }).join('');
-  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('cash')}</span><h3>تسوية كاش المناديب</h3><div class="spacer"></div>
-    <button class="btn btn-ghost btn-sm" onclick="downloadCsv()">تنزيل تقرير CSV</button></div>
-    <div class="table-scroll"><table><thead><tr><th>المندوب</th><th>طلبات مسلمة</th><th>كاش مستحق</th><th>رسوم توصيل</th><th></th></tr></thead>
-    <tbody>${rows}</tbody></table></div></div>`;
-}
-window.settle = id => {
-  db.orders.forEach(o => { if (o.courier_id === id && o.status === 'delivered') o.settled = true; });
-  save(); toast('اتسوى الكاش'); refresh();
-};
-window.downloadCsv = () => {
-  const head = 'code,shop,courier,customer,phone,address,cod,fee,status,created_at';
-  const lines = db.orders.map(o => [o.code, shopById(o.shop_id)?.name||'', courierById(o.courier_id)?.name||'',
-    o.customer_name, o.customer_phone, o.customer_address, o.cod_amount, o.delivery_fee, o.status, o.created_at]
-    .map(v => '"' + String(v).replace(/"/g,'""') + '"').join(','));
-  const blob = new Blob(['\ufeff' + head + '\n' + lines.join('\n')], {type:'text/csv;charset=utf-8'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'al-nesr-orders.csv'; a.click();
-  URL.revokeObjectURL(a.href);
-};
-window.addPerson = async (e, kind) => {
-  e.preventDefault();
-  const p = kind === 'shop' ? 'ns' : 'nc';
-  const person = {id: db.nextId++, name: $('#'+p+'-name').value.trim(), phone: $('#'+p+'-phone').value.trim(),
-    pinHash: await hashPin($('#'+p+'-pin').value), demoPin: null, is_demo: false,
-    zone:'المنصورة', rating:0, lat: 31.0409 + (Math.random()-.5)*.04, lng: 31.3785 + (Math.random()-.5)*.04};
-  if (kind === 'shop') { person.address = $('#ns-address').value.trim(); db.shops.push(person); }
-  else { person.vehicle = $('#nc-vehicle').value.trim(); person.online = true; person.lastSeen = 'دلوقتي'; db.couriers.push(person); }
-  save(); toast('اتضاف بنجاح'); e.target.reset(); refresh();
-};
-window.toggleSimulate = on => {
-  clearInterval(simulateTimer);
-  if (!on) return;
-  const targets={};
-  simulateTimer = setInterval(() => {
-    db.couriers.filter(c=>c.is_demo&&c.online).forEach(c=>{
-      const active=db.orders.find(o=>o.courier_id===c.id&&['assigned','picked'].includes(o.status));
-      let target;
-      if(active){const sh=shopById(active.shop_id);target=active.status==='picked'?custPoint(active,sh):sh;}
-      else{
-        if(!targets[c.id]||Math.hypot(targets[c.id].lat-c.lat,targets[c.id].lng-c.lng)<.004){
-          const z=ZONES[Math.floor(Math.random()*4)]; // المنصورة وطلخا وأجا وبلقاس
-          targets[c.id]={lat:z.lat+(Math.random()-.5)*.03,lng:z.lng+(Math.random()-.5)*.03};
-        }
-        target=targets[c.id];
-      }
-      if(!target)return;
-      const dLat=target.lat-c.lat,dLng=target.lng-c.lng,dist=Math.hypot(dLat,dLng);
-      if(dist<.0004)return;
-      const step=Math.min(dist,.0011);
-      c.lat+=dLat/dist*step;c.lng+=dLng/dist*step;c.lastSeen='دلوقتي';
+  mutate(async () => {
+    if (MODE === 'php') { await api('create_order', {method:'POST', body:data}); return; }
+    const shop = shopById(me.id);
+    db.seq++;
+    db.orders.push({
+      id: db.nextId++, code: 'DLV-' + db.seq, shop_id: me.id, courier_id: null,
+      ...data, status: 'new', settled: 0,
+      confirm_code: String(Math.floor(1000 + Math.random() * 9000)),
+      drop_lat: shop ? +shop.lat + (Math.random() - .5) * .04 : null,
+      drop_lng: shop ? +shop.lng + (Math.random() - .5) * .05 : null,
+      created_at: new Date().toLocaleString('ar-EG')
     });
-    save(); updateMarkers(true);
-    const cz=$('#couriers-zone'); if(cz&&Math.random()<.2)cz.innerHTML=couriersHtml();
-  },150);
+    saveDb();
+  }, 'وصل الطلب للأدمن 🦅').then(() => { location.hash = '#/shop/orders'; });
 };
-
-window.resetTrial = () => {
-  if (!confirm('هتمسح كل بيانات التجربة من الجهاز ده وتبدأ من الأول. متأكد؟')) return;
-  localStorage.removeItem(KEY); sessionStorage.removeItem(KEY + '-me');
-  db = seed(); save(); me = null; renderLanding();
-  toast('اتصفّرت التجربة');
-};
-function adminFormsHtml() {
-  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('users')}</span><h3>إضافة محل أو مندوب</h3></div><div class="card-body">
-    <form onsubmit="addPerson(event,'shop')">
-      <div class="form-grid">
-        <div class="field"><label>اسم المحل / المطعم</label><input id="ns-name" required></div>
-        <div class="field"><label>رقم الهاتف</label><input id="ns-phone"></div>
-        <div class="field"><label>العنوان</label><input id="ns-address"></div>
-        <div class="field"><label>رقم سري للمحل</label><input id="ns-pin" inputmode="numeric" required></div>
-      </div>
-      <button class="btn btn-navy btn-sm" type="submit">إضافة محل</button>
-    </form>
-    <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
-    <form onsubmit="addPerson(event,'courier')">
-      <div class="form-grid">
-        <div class="field"><label>اسم المندوب</label><input id="nc-name" required></div>
-        <div class="field"><label>رقم الهاتف</label><input id="nc-phone"></div>
-        <div class="field"><label>المركبة</label><input id="nc-vehicle" value="موتوسيكل"></div>
-        <div class="field"><label>رقم سري للمندوب</label><input id="nc-pin" inputmode="numeric" required></div>
-      </div>
-      <button class="btn btn-navy btn-sm" type="submit">إضافة مندوب</button>
-    </form>
-    <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
-    <label class="switch" style="margin:0;color:var(--ink)">
-      <input type="checkbox" onchange="toggleSimulate(this.checked)">
-      محاكاة حركة المناديب التجريبيين على الخريطة
-    </label>
-    <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
-    <button class="btn btn-red btn-sm" onclick="resetTrial()">تصفير بيانات التجربة</button>
-  </div></div>`;
-}
-function shopFormHtml() {
-  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('bolt')}</span><h3>طلب توصيل جديد</h3></div><div class="card-body">
-    <form onsubmit="createOrder(event)">
-      <div class="form-grid">
-        <div class="field"><label>اسم العميل</label><input id="o-cust" required></div>
-        <div class="field"><label>رقم هاتف العميل</label><input id="o-phone" required></div>
-        <div class="field" style="grid-column:1/-1"><label>عنوان التوصيل</label><input id="o-addr" required></div>
-        <div class="field" style="grid-column:1/-1"><label>تفاصيل الطلب</label><textarea id="o-details" rows="2" placeholder="مثال: 2 بيتزا وسط + لتر بيبسي"></textarea></div>
-        <div class="field"><label>مبلغ التحصيل من العميل (ج.م)</label><input id="o-cod" type="number" min="0" step="0.5" value="0"></div>
-        <div class="field"><label>رسوم التوصيل (اتركها 0 للافتراضي)</label><input id="o-fee" type="number" min="0" step="0.5" value="0"></div>
-      </div>
-      <button class="btn btn-gold btn-block" type="submit">إرسال الطلب للإدارة</button>
-      <p class="muted small" style="margin:10px 0 0">الطلب هيوصل لغرفة العمليات فورًا، وهيظهر لك المندوب المسؤول وكود تأكيد التسليم.</p>
-    </form></div></div>`;
+function viewShopOrders(route) {
+  return shell(route, `
+    ${pageHead('طلباتي 📦', 'كل طلبات محلك وحالة كل طلب لحظة بلحظة.',
+      `<a class="btn btn-gold" href="#/shop/new">${icon('plus')} طلب جديد</a>`)}
+    ${ordersToolbar(false)}
+    ${ordersListHtml(visibleOrders())}`);
 }
 
-function courierStats(c){const list=db.orders.filter(o=>o.courier_id===c.id);const done=list.filter(o=>o.status==='delivered');
-  return{total:list.length,done:done.length,active:list.filter(o=>['assigned','picked'].includes(o.status)).length,
-  earn:done.reduce((a,o)=>a+Number(o.delivery_fee||0),0),cash:done.filter(o=>!o.settled).reduce((a,o)=>a+Number(o.cod_amount||0),0)};}
-function shopStats(sh){const list=db.orders.filter(o=>o.shop_id===sh.id);const done=list.filter(o=>o.status==='delivered');
-  return{total:list.length,done:done.length,cod:done.reduce((a,o)=>a+Number(o.cod_amount||0),0),fees:done.reduce((a,o)=>a+Number(o.delivery_fee||0),0)};}
-function couriersHtml(){
-  return db.couriers.map(c=>{const on=c.online;const st=courierStats(c);return `<div class="courier-row">
-    <div class="avatar ${on?'online':''}">🏍️<span class="ava-dot"></span></div>
-    <div class="grow"><div class="nm">${esc(c.name)} ${c.is_demo?'<span class="badge b-demo">تجريبي</span>':''}</div>
-      <div class="muted small">${esc(c.vehicle||'موتوسيكل')}${c.zone?' — '+esc(c.zone):''} · ${st.active} طلب شغال · آخر ظهور ${esc(c.lastSeen||'—')}${(()=>{const a=db.orders.find(o=>o.courier_id===c.id&&['assigned','picked'].includes(o.status));const t=a?etaText(a,shopById(a.shop_id),c):'';return t?' · '+t:'';})()}</div></div>
-    ${ratingHtml(c)}<span class="presence ${on?'on':'off'}">${on?'● متاح':'○ غير متاح'}</span></div>`;}).join('')
-    ||`<div class="empty"><div class="e-ic">${icon('bike')}</div><b>مفيش مناديب لسه</b>ضيف أول مندوب من قائمة المناديب</div>`;
-}
-function couriersListHtml(){
-  const list=db.couriers.filter(c=>peopleZone==='all'||c.zone===peopleZone);
-  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('bike')}</span><h3>قائمة المناديب (${list.length})</h3><div class="spacer"></div>${peopleZoneSelect()}
-    <button class="btn btn-gold btn-sm" onclick="setAdminTab('settings')">+ إضافة مندوب</button></div><div class="card-body">
-    ${list.length?`<div class="people-grid">${list.map(c=>{const on=c.online;const st=courierStats(c);return `<article class="person-card">
-      <div class="person-top"><div class="avatar ${on?'online':''}" style="width:56px;height:56px;flex-basis:56px;font-size:27px">🏍️<span class="ava-dot"></span></div>
-        <div style="flex:1;min-width:0"><div class="nm">${esc(c.name)} ${c.is_demo?'<span class="badge b-demo">تجريبي</span>':''}</div>
-        <div class="meta">${esc(c.vehicle||'موتوسيكل')}${c.zone?' — '+esc(c.zone):''} · ${esc(c.phone||'بدون رقم')}</div></div>
-        <span class="presence ${on?'on':'off'}">${on?'● متاح':'○ غير متاح'}</span></div>
-      <div class="person-stats">
-        <div class="pstat"><div class="v">${st.done}</div><div class="k">طلب مسلّم</div></div>
-        <div class="pstat"><div class="v">${money(st.earn)}</div><div class="k">أرباح الرسوم</div></div>
-        <div class="pstat"><div class="v">${money(st.cash)}</div><div class="k">كاش معاه</div></div>
+/* ============================================================
+   صفحات الطيّار — صفحته وطلباته وأرباحه، كل واحدة لوحدها
+   ============================================================ */
+function myCourier() { return courierById(me.id); }
+function viewCourierHome(route) {
+  const c = myCourier();
+  const on = c ? isOnline(c) : false;
+  const mine = visibleOrders();
+  const active = mine.filter(o => ['assigned','picked'].includes(o.status));
+  const st = c ? courierStats(c) : {done:0, fees:0, cash:0};
+  return shell(route, `
+    <div class="courier-hero">
+      <div class="big-bike">🏍️</div>
+      <div style="flex:1;min-width:210px">
+        <h1>${esc(me.name)}</h1>
+        <div style="color:#b9c7dd;font-weight:700">📍 ${esc(c?.zone || 'الدقهلية')} · ${esc(c?.vehicle || 'موتوسيكل')} · ${c ? ratingHtml(c) : ''}</div>
+        <div style="margin-top:10px;font-weight:900;color:${on ? '#2ee06f' : '#f3d97b'}">
+          ${on ? '🟢 انت متاح وبتستقبل طلبات' : '⚪ انت غير متاح دلوقتي'}</div>
       </div>
-      <div class="actions">${ratingHtml(c)}<span class="muted small">آخر ظهور: ${esc(c.lastSeen||'—')}</span><div style="flex:1"></div>
-        ${contactBtns(c.phone)}<button class="btn btn-navy btn-sm" onclick="openEdit('courier',${c.id})">تعديل</button></div>
-    </article>`;}).join('')}</div>`:`<div class="empty"><div class="e-ic">${icon('bike')}</div><b>مفيش مناديب لسه</b>ضيف أول مندوب وهيظهر هنا على طول</div>`}
-    </div></div>`;
-}
-function shopsListHtml(){
-  const list=db.shops.filter(sh=>peopleZone==='all'||sh.zone===peopleZone);
-  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('store')}</span><h3>قائمة المحلات (${list.length})</h3><div class="spacer"></div>${peopleZoneSelect()}
-    <button class="btn btn-gold btn-sm" onclick="setAdminTab('settings')">+ إضافة محل</button></div><div class="card-body">
-    ${list.length?`<div class="people-grid">${list.map(sh=>{const st=shopStats(sh);return `<article class="person-card">
-      <div class="person-top"><div class="shop-ava">🏪</div>
-        <div style="flex:1;min-width:0"><div class="nm">${esc(sh.name)} ${sh.is_demo?'<span class="badge b-demo">تجريبي</span>':''}</div>
-        <div class="meta">${esc(sh.address||'الدقهلية')}${sh.zone?' — '+esc(sh.zone):''} · ${esc(sh.phone||'بدون رقم')}</div></div>
-        ${ratingHtml(sh)}</div>
-      <div class="person-stats">
-        <div class="pstat"><div class="v">${st.total}</div><div class="k">إجمالي الطلبات</div></div>
-        <div class="pstat"><div class="v">${st.done}</div><div class="k">طلب مسلّم</div></div>
-        <div class="pstat"><div class="v">${money(st.cod)}</div><div class="k">تحصيل مسلّم</div></div>
+      <div style="text-align:center">
+        <label class="switch"><input type="checkbox" ${on ? 'checked' : ''} onchange="toggleOnline(this.checked)"><i></i></label>
+        <div class="small" style="margin-top:7px;font-weight:900">${on ? 'متاح' : 'غير متاح'}</div>
       </div>
-      <div class="actions"><span class="muted small">رسوم توصيل: ${money(st.fees)}</span><div style="flex:1"></div>
-        ${contactBtns(sh.phone)}<button class="btn btn-navy btn-sm" onclick="openEdit('shop',${sh.id})">تعديل</button></div>
-    </article>`;}).join('')}</div>`:`<div class="empty"><div class="e-ic">${icon('store')}</div><b>مفيش محلات لسه</b>ضيف أول محل وهيظهر هنا على طول</div>`}
-    </div></div>`;
-}
-function courierHeroHtml(){
-  const mine=db.orders.filter(o=>o.courier_id===me.id);
-  const done=mine.filter(o=>o.status==='delivered');
-  const earn=done.reduce((a,o)=>a+Number(o.delivery_fee||0),0);
-  const cash=done.filter(o=>!o.settled).reduce((a,o)=>a+Number(o.cod_amount||0),0);
-  const active=mine.find(o=>['assigned','picked'].includes(o.status));
-  const meC=db.couriers.find(c=>c.id===me.id);
-  const on=meC?meC.online:true;
-  return `<div class="courier-hero"><div class="ch-top">
-    <div class="big-moto">🏍️</div>
-    <div><h3>أهلًا، ${esc(me.name)}</h3><div class="ch-sub">${active?`عندك طلب شغال: ${esc(active.code)} — ${STATUS[active.status]}`:'مفيش طلب شغال دلوقتي، خليك متاح والطلبات هتوصلك'} · الدقهلية</div></div>
-    <label class="big-toggle">${on?'متاح للطلبات':'غير متاح'}<input type="checkbox" id="online-toggle" ${on?'checked':''} onchange="toggleOnline(this.checked)"><span class="track"></span></label>
     </div>
-    <div class="earn-grid">
-      <div class="earn"><div class="v">${done.length}</div><div class="k">طلب سلّمته</div></div>
-      <div class="earn"><div class="v">${money(earn)}</div><div class="k">أرباحك من الرسوم</div></div>
-      <div class="earn"><div class="v">${money(cash)}</div><div class="k">كاش محتاج تسوية</div></div>
-    </div></div>`;
+    <div class="gps-bar">
+      <span class="gps-dot ${gpsOn ? 'on' : ''}"></span>
+      <span>${gpsOn ? 'GPS شغال وموقعك بيوصل للأدمن لحظة بلحظة' : 'GPS مش شغال — فعّله عشان الأدمن يشوفك على الخريطة'}</span>
+      <div class="spacer"></div>
+      <button class="btn ${gpsOn ? 'btn-ghost' : 'btn-gold'} btn-sm" onclick="${gpsOn ? 'stopGps();render()' : 'startGps()'}">
+        📍 ${gpsOn ? 'إيقاف GPS' : 'تشغيل GPS'}</button>
+    </div>
+    <p class="muted small">ملحوظة بصراحة: GPS المتصفح بيشتغل طول ما الصفحة مفتوحة والشاشة منوّرة.
+      لو قفلت الصفحة أو الموبايل نام، الموقع بيقف لحد ما ترجع — التتبع الخلفي الدائم محتاج تطبيق موبايل أو جهاز GPS.</p>
+    <div class="kpis">
+      ${kpi('box','var(--amber-soft)','var(--amber)', active.length, 'طلب شغال معاك')}
+      ${kpi('check','var(--green-soft)','var(--green)', st.done, 'تسليم خلصته')}
+      ${kpi('cash','var(--gold-soft)','var(--amber)', money(st.fees), 'أرباح التوصيل')}
+      ${kpi('chart','var(--blue-soft)','var(--blue)', money(st.cash), 'كاش لسه معاك')}
+    </div>
+    <div class="card"><div class="card-head"><span class="h-ic">${icon('route')}</span><h3>طلبك الشغال</h3>
+      <div class="spacer"></div><a class="btn btn-ghost btn-sm" href="#/courier/orders">كل طلباتي</a></div>
+      <div class="card-body">${active.length ? active.map(orderCard).join('')
+        : '<div class="empty"><div class="big">🏍️</div><b>مفيش طلب شغال</b>خليك متاح وGPS شغال، وأول طلب هيظهر هنا.</div>'}</div></div>
+    <div class="track-wrap" style="margin-bottom:16px"><div id="map" class="mini"></div>
+      <div class="map-live"><i></i> موقعك على الخريطة</div></div>`);
 }
-window.openEdit=(kind,id)=>{
-  const p=(kind==='shop'?db.shops:db.couriers).find(x=>x.id===id); if(!p)return;
-  $('#edit-zone').innerHTML=`<div class="modal-back" onclick="if(event.target===this)closeEdit()"><div class="modal">
-    <h3>${kind==='shop'?'🏪 تعديل محل':'🏍️ تعديل مندوب'}</h3>
-    <form onsubmit="saveEdit(event,'${kind}',${id})">
-      <div class="field"><label>الاسم</label><input id="e-name" value="${esc(p.name)}" required></div>
-      <div class="field"><label>رقم الهاتف</label><input id="e-phone" value="${esc(p.phone||'')}"></div>
-      ${kind==='shop'?`<div class="field"><label>العنوان</label><input id="e-extra" value="${esc(p.address||'')}"></div>`
-                      :`<div class="field"><label>المركبة</label><input id="e-extra" value="${esc(p.vehicle||'موتوسيكل')}"></div>`}
-      <div class="field"><label>المنطقة داخل الدقهلية</label><select id="e-zone">${ZONES.map(z=>`<option ${p.zone===z.name?'selected':''}>${z.name}</option>`).join('')}</select></div>
-      <div class="field"><label>التقييم (0 لحد 5 — سيبه 0 لو لسه جديد)</label><input id="e-rating" type="number" min="0" max="5" step="0.1" value="${Number(p.rating||0)}"></div>
-      <div class="field"><label>رقم سري جديد (اختياري)</label><input id="e-pin" inputmode="numeric" placeholder="سيبه فاضي لو مش هتغيّره"></div>
-      <div class="actions"><button class="btn btn-gold" type="submit" style="flex:1">حفظ التعديل</button>
-      <button class="btn btn-ghost" type="button" onclick="closeEdit()">إلغاء</button></div>
-    </form></div></div>`;
-};
-window.closeEdit=()=>{const z=$('#edit-zone');if(z)z.innerHTML='';};
+function viewCourierOrders(route) {
+  return shell(route, `
+    ${pageHead('طلباتي 📦', 'الطلبات اللي اتعيّنت ليك وحالتها.')}
+    ${ordersToolbar(false)}
+    ${ordersListHtml(visibleOrders())}`);
+}
+function viewCourierEarnings(route) {
+  const c = myCourier();
+  const st = c ? courierStats(c) : {done:0, fees:0, cash:0};
+  const done = visibleOrders().filter(o => o.status === 'delivered');
+  return shell(route, `
+    ${pageHead('أرباحي 💰', 'أرباح التوصيل والكاش اللي معاك.')}
+    <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
+      ${kpi('check','var(--green-soft)','var(--green)', st.done, 'تسليم')}
+      ${kpi('cash','var(--gold-soft)','var(--amber)', money(st.fees), 'أرباح توصيل')}
+      ${kpi('chart','var(--blue-soft)','var(--blue)', money(st.cash), 'كاش لسه ما اتسوّاش')}
+    </div>
+    <div class="card"><div class="card-head"><span class="h-ic">${icon('cash')}</span><h3>تسليماتك</h3></div>
+      <div class="tbl-wrap"><table class="tbl">
+        <tr><th>الطلب</th><th>المحل</th><th>العميل</th><th>تحصيل</th><th>رسومك</th><th>التسوية</th></tr>
+        ${done.length ? done.map(o => `<tr>
+          <td dir="ltr"><b>${esc(o.code)}</b></td><td>${esc(shopById(o.shop_id)?.name || '')}</td>
+          <td>${esc(o.customer_name)}</td><td>${money(o.cod_amount)}</td><td><b>${money(o.delivery_fee)}</b></td>
+          <td>${num(o.settled) ? '<span class="pill delivered">متسوّي</span>' : '<span class="pill new">لسه</span>'}</td>
+        </tr>`).join('') : '<tr><td colspan="6" class="muted">لسه مفيش تسليمات.</td></tr>'}
+      </table></div></div>`);
+}
+window.toggleOnline = on => mutate(async () => {
+  if (MODE === 'php') { await api('online', {method:'POST', body:{online:on}}); return; }
+  const c = db.couriers.find(x => x.id === me.id);
+  if (c) { c.online = on; c.lastSeen = 'دلوقتي'; saveDb(); }
+}, on ? 'بقيت متاح 🟢' : 'بقيت غير متاح ⚪');
 
-window.saveEdit=async(e,kind,id)=>{e.preventDefault();
-  const p=(kind==='shop'?db.shops:db.couriers).find(x=>x.id===id);if(!p)return;
-  p.name=$('#e-name').value.trim();p.phone=$('#e-phone').value.trim();p.zone=$('#e-zone').value;
-  p.rating=Math.max(0,Math.min(5,Number($('#e-rating').value)||0));
-  if(kind==='shop')p.address=$('#e-extra').value.trim();else p.vehicle=$('#e-extra').value.trim();
-  const pin=$('#e-pin').value.trim(); if(pin){p.pinHash=await hashPin(pin);p.demoPin=null;}
-  save();closeEdit();toast('اتحفظ التعديل');refresh();};
+/* ============================================================
+   التتبع الحي — صفحة لوحدها
+   خريطة OpenStreetMap فقط (+ قمر صناعي Esri) — بدون أي API key
+   ============================================================ */
+let map = null, baseLayer = null, satellite = false;
+let markers = {}, routeLines = [], zoneCircles = [], trailLine = null, replayMarker = null;
+let selectedCourierId = null, followCourier = false;
+let layers = {shops:true, zones:false, trail:true, routes:true};
+let trails = {};   // id -> [[lat,lng],...] تاريخ حركة الطيّار
+let speeds = {}, bearings = {}, lastSeenAt = {};
+let gpsOn = false, watchId = null, wakeLock = null, gpsCircle = null;
 
-
-function renderDashboard(){
-  const titles={admin:['غرفة العمليات','الطلبات والمناديب والمحلات والخريطة الحية — توصيل داخل الدقهلية'],shop:['بوابة المحل','ابعت طلباتك وتابع المندوب لحد التسليم'],courier:['بوابة المندوب','طلباتك وأرباحك وموقعك الحي على الخريطة']};
-  const [t,sub]=titles[me.role];
-  const nav=[['orders','الطلبات','box'],['couriers','المناديب','bike'],['shops','المحلات','store'],['map','الخريطة','map'],['settings','الإعدادات','gear']];
-  $('#app').innerHTML=topbar()+`<div class="dash">
-    <aside class="sidebar">
-      <div class="side-user"><div class="avatar ${me.role==='courier'?'online':''}">${me.role==='courier'?'🏍️':me.role==='shop'?'🏪':'🦅'}<span class="ava-dot"></span></div>
-        <b>${esc(me.name)}</b><span>${{admin:'مدير العمليات',shop:'حساب محل',courier:'مندوب توصيل'}[me.role]} — الدقهلية</span></div>
-      ${me.role==='admin'?nav.map(([k,l,ic])=>`<a href="#" class="side-link ${adminTab===k?'on':''}" onclick="setAdminTab('${k}');return false">${icon(ic)}${l}</a>`).join(''):
-        `<a href="#orders-card" class="side-link on">${icon('box')}طلباتي</a><a href="#map-card" class="side-link">${icon('map')}الخريطة الحية</a><a href="#couriers-card" class="side-link">${icon('bike')}المناديب</a>`}
-    </aside>
-    <main class="wrap">
-    <div class="page-head"><div><h2>${t}</h2><div class="sub">${sub}</div></div>
-      <div style="flex:1"></div><span class="badge b-picked">● مباشر الآن</span>
-      <button class="btn btn-ghost btn-sm" onclick="refresh()">تحديث الآن</button></div>
-    <div id="alert-zone"></div>
-    ${me.role==='courier'?`<div id="courier-zone"></div>
-    <div class="gps-bar" id="gps-bar"><span class="pulse"></span>
-      <div><b id="gps-title">الـGPS شغال</b><div class="sub" id="gps-sub">موقعك بيتبعت لغرفة العمليات طول ما الصفحة مفتوحة والشاشة منورة</div></div>
-    </div>`:''}
-    <div id="stats-zone"></div>
-    ${me.role==='admin'?`<nav class="admin-tabs">${nav.map(([k,l,ic])=>`<button class="${adminTab===k?'on':''}" onclick="setAdminTab('${k}')">${icon(ic)}${l}</button>`).join('')}</nav>`:''}
-    <section id="panel-main">
-    <div class="grid-main">
-      <div>
-        ${me.role==='shop'?shopFormHtml():''}
-        <div class="card" id="orders-card"><div class="card-head"><span class="h-ic">${icon('box')}</span><h3>${me.role==='admin'?'الطلبات الواردة':me.role==='shop'?'طلباتي':'طلباتي المسندة'}</h3>
-          <div class="spacer"></div><span class="muted small" id="orders-count"></span>
-          <button class="btn btn-ghost btn-sm" onclick="downloadCsv()">⬇ CSV</button></div>
-          <div class="card-body">${ordersToolbarHtml('<button class="btn btn-navy btn-sm" onclick="downloadCsv()">تصدير CSV</button>')}<div id="orders-zone"><div class="skeleton"></div><div class="skeleton"></div></div></div></div>
-        ${me.role==='admin'?'<div id="settle-zone"></div>':''}
+function viewTracking(route) {
+  const title = me.role === 'admin' ? 'التتبع الحي 🗺️' : 'تتبع الطيّارين 🗺️';
+  return shell(route, `
+    ${pageHead(title, 'كل طيّار 🏍️ على الخريطة لحظة بلحظة داخل الدقهلية.')}
+    <div class="track-wrap">
+      <div id="map"></div>
+      <div class="map-live"><i></i> تتبع حي · ${couriers.filter(isOnline).length} طيّار متاح</div>
+      <div class="map-tools">
+        <button type="button" onclick="fitMap()">⛶ كل الطيّارين</button>
+        <button type="button" onclick="centerMansoura()">📍 المنصورة</button>
+        <button type="button" id="follow-btn" class="${followCourier ? 'on' : ''}" onclick="toggleFollow()">◎ تتبّع الطيّار</button>
+        <button type="button" id="sat-btn" class="${satellite ? 'on' : ''}" onclick="toggleSatellite()">🛰️ قمر صناعي</button>
+        <button type="button" onclick="replayTrail()">▶️ إعادة المسار</button>
+        <button type="button" onclick="trafficInfo()">🚦 المرور</button>
+        <div class="layer-box">
+          <label><input type="checkbox" ${layers.shops ? 'checked' : ''} onchange="toggleLayer('shops',this.checked)"> 🏪 المحلات</label>
+          <label><input type="checkbox" ${layers.routes ? 'checked' : ''} onchange="toggleLayer('routes',this.checked)"> خطوط المسار</label>
+          <label><input type="checkbox" ${layers.trail ? 'checked' : ''} onchange="toggleLayer('trail',this.checked)"> أثر الحركة</label>
+          <label><input type="checkbox" ${layers.zones ? 'checked' : ''} onchange="toggleLayer('zones',this.checked)"> مناطق الدقهلية</label>
+        </div>
       </div>
-      <div>
-        <div class="card" id="map-card"><div class="card-head"><span class="h-ic">${icon('map')}</span><h3>الخريطة الحية — الدقهلية</h3><div class="spacer"></div>
-          <span class="muted small">بتتزامن بين تبويبات الجهاز</span></div>
-          <div class="map-wrap"><div id="map"></div><div class="map-live-chip"><span class="dot-live"></span> تتبع حي للمناديب 🏍️</div>${mapOverlayHtml()}</div></div>
-        <div class="card" id="couriers-card"><div class="card-head"><span class="h-ic">${icon('bike')}</span><h3>المناديب الآن</h3></div><div id="couriers-zone"></div></div>
-      </div>
-    </div></section>
-    ${me.role==='admin'?`<section id="panel-couriers" hidden><div id="couriers-list-zone"></div></section>
-    <section id="panel-shops" hidden><div id="shops-list-zone"></div></section>
-    <section id="panel-settings" hidden><div id="settings-zone">${settingsHtml()}</div><div id="add-people">${adminFormsHtml()}</div></section>`:''}
-    </main></div>
-    <nav class="bottom-nav">
-      ${me.role==='admin'?nav.map(([k,l,ic])=>`<a href="#" class="${adminTab===k?'on':''}" onclick="setAdminTab('${k}');return false">${icon(ic)}${l}</a>`).join(''):
-      `<a href="#orders-card" class="on">${icon('box')}طلباتي</a><a href="#map-card">${icon('map')}الخريطة</a><a href="#couriers-card">${icon('bike')}المناديب</a>`}
-    </nav>
-    <div id="edit-zone"></div>`;
-  initMap(); refresh(); if (me.role==='courier') startGps();
+      <div class="courier-select" id="courier-select"></div>
+      <div class="track-sheet" id="track-sheet" hidden></div>
+    </div>
+    <p class="muted small" style="margin-top:12px">الخريطة من OpenStreetMap المفتوحة — من غير أي مفاتيح.
+      موقع الطيّار بيحدّث طول ما صفحته مفتوحة وGPS شغال عنده.</p>`);
 }
-window.setAdminTab=k=>{adminTab=k;const main=$('#panel-main'),c=$('#panel-couriers'),s=$('#panel-shops'),st=$('#panel-settings');
-  if(main)main.hidden=!(k==='orders'||k==='map'); if(c)c.hidden=k!=='couriers'; if(s)s.hidden=k!=='shops'; if(st)st.hidden=k!=='settings';
-  if(k==='couriers'||k==='shops'||k==='settings')window.scrollTo({top:0,behavior:'smooth'});
-  document.querySelectorAll('.admin-tabs button,.side-link,.bottom-nav a').forEach((el,i)=>{});
-  renderDashboardTabsOnly(k);
-  if(k==='map'){setTimeout(()=>{map&&map.invalidateSize();document.querySelector('#map-card')?.scrollIntoView({behavior:'smooth'});},60);}
-  if(k==='orders')window.scrollTo({top:0,behavior:'smooth'});
-};
-function renderDashboardTabsOnly(k){
-  const keys=['orders','couriers','shops','map','settings'];
-  document.querySelectorAll('.admin-tabs button').forEach((b,i)=>b.classList.toggle('on',keys[i]===k));
-  document.querySelectorAll('.sidebar .side-link').forEach((b,i)=>b.classList.toggle('on',keys[i]===k));
-  document.querySelectorAll('.bottom-nav a').forEach((b,i)=>b.classList.toggle('on',keys[i]===k));
+function pinIcon(kind, emoji, name, on, bearing) {
+  return L.divIcon({
+    className: '', iconSize: [52, 52], iconAnchor: [26, 48],
+    html: `<div class="marker-pin ${kind}">
+      ${kind === 'courier' && on ? '<span class="pin-pulse"></span>' : ''}
+      ${kind === 'courier' ? `<span class="dir-arrow" style="transform:rotate(${bearing || 0}deg)"></span>` : ''}
+      <div class="pin-body"><span class="pin-emoji">${emoji}</span></div>
+      ${name ? `<span class="marker-name">${esc(name)}</span>` : ''}
+    </div>`
+  });
 }
-
-
-function refresh() {
-  if (!me) return;
-  const orders = visibleOrders();
-  if (me.role === 'admin') {
-    const sz = $('#stats-zone'); if (sz) sz.innerHTML = statsHtml();
-    const st = $('#settle-zone'); if (st) st.innerHTML = settlementHtml();
-    const fresh = orders.filter(x => x.status === 'new' && !knownNew.has(x.id));
-    if (!firstLoad && fresh.length) { beep(); toast('طلب جديد وصل: ' + fresh[0].code); }
-    knownNew = new Set(orders.filter(x => x.status === 'new').map(x => x.id));
-    const az = $('#alert-zone');
-    const n = orders.filter(x => x.status === 'new').length;
-    if (az) az.innerHTML = n > 0 ? `<div class="alert-new">عندك ${n} طلب جديد مستني القبول والتعيين</div>` : '';
+function initMap(mini) {
+  const el = $('#map');
+  if (!el || typeof L === 'undefined') return;
+  destroyMap();
+  map = L.map(el, {zoomControl: true}).setView(MANSOURA, mini ? 13 : 12);
+  addBaseLayer();
+  map.on('dragstart', () => { if (followCourier) { followCourier = false; $('#follow-btn')?.classList.remove('on'); renderTrackSheet(true); } });
+  updateMarkers(true);
+  if (mini) {
+    const c = myCourier();
+    if (c && c.lat != null) map.setView([+c.lat, +c.lng], 14);
+  } else {
+    renderCourierSelect(); renderTrackSheet(true);
   }
-  firstLoad = false;
-  applyFees();
-  const shown = filterOrders(orders, o => shopById(o.shop_id));
-  const oz = $('#orders-zone');
-  if (oz) oz.innerHTML = shown.length ? shown.map(orderCard).join('') : `<div class="empty"><div class="e-ic">${icon('box')}</div><b>${orders.length?'مفيش نتائج للفلتر ده':'مفيش طلبات لسه'}</b>${orders.length?'جرّب تغيّر البحث أو الحالة أو المنطقة':(me.role==='shop'?'ابعت أول طلب من النموذج اللي فوق':'أول ما يوصل طلب هيظهر هنا على طول')}</div>`;
-  const oc = $('#orders-count'); if (oc) oc.textContent = shown.length + ' من ' + orders.length + ' طلب';
-  const cz = $('#couriers-zone'); if (cz) cz.innerHTML = couriersHtml();
-  const cl = $('#couriers-list-zone'); if (cl) cl.innerHTML = couriersListHtml();
-  const sl = $('#shops-list-zone'); if (sl) sl.innerHTML = shopsListHtml();
-  const ch = $('#courier-zone'); if (ch && me.role==='courier') ch.innerHTML = courierHeroHtml();
-  updateMarkers();
+  setTimeout(() => map && map.invalidateSize(), 120);
 }
-window.refresh = refresh;
-window.toggleOnline = on => {
-  const c = courierById(me.id); if (!c) return;
-  c.online = on; c.lastSeen = 'دلوقتي'; save();
-  toast(on ? 'انت متاح دلوقتي' : 'انت غير متاح'); refresh();
-};
-
-/* ---------- Map + GPS ---------- */
-function initMap(){
-  if(typeof L==='undefined')return;
-  map=L.map('map',{zoomControl:true,attributionControl:true}).setView([31.0409,31.3785],13);
-  const tiles=L.tileLayer('https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
-  let tileFallback=false;tiles.on('tileerror',()=>{if(tileFallback)return;tileFallback=true;map.removeLayer(tiles);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);});
-  map.on('dragstart',()=>{if(followCourier){followCourier=false;renderTrackSheet(true);}});
-  routeGroup=L.layerGroup().addTo(map); markers={};
+function addBaseLayer() {
+  if (baseLayer) map.removeLayer(baseLayer);
+  baseLayer = satellite
+    ? L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {maxZoom: 18, attribution: 'Esri World Imagery'})
+    : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        {maxZoom: 19, attribution: '© OpenStreetMap'});
+  baseLayer.addTo(map);
 }
-function courierIcon(c,on,bearing){
-  return L.divIcon({className:'',iconSize:[58,72],iconAnchor:[29,34],
-    html:`<div class="courier-marker ${on?'online':'offline'}"><span class="ring"></span><span class="dir-arrow" style="transform:rotate(${bearing||0}deg)"><i></i></span><span class="moto-wrap"><span class="moto-badge">🏍️</span></span><span class="m-label">${esc(String(c.name).split(' ')[0])}</span></div>`});
+function destroyMap() {
+  if (map) { map.remove(); map = null; }
+  markers = {}; routeLines = []; zoneCircles = []; trailLine = null; replayMarker = null; gpsCircle = null;
 }
-function shopIcon(){return L.divIcon({className:'',iconSize:[42,50],iconAnchor:[21,46],html:'<div class="shop-marker"><span>🏪</span></div>'});}
-function custIcon(){return L.divIcon({className:'',iconSize:[42,50],iconAnchor:[21,46],html:'<div class="cust-marker"><span>🏠</span></div>'});}
-
-function updateMarkers(fast){
-  if(!map)return;
-  const seen=new Set();
-  db.couriers.forEach(c=>{if(c.lat==null||c.lng==null)return;const key='c'+c.id;seen.add(key);
-    c._seenAt=Date.now();if(markers[key]){markers[key]._cid=c.id;if(markers[key]._on!==c.online){markers[key]._on=c.online;markers[key].setIcon(courierIcon(c,c.online,markers[key]._bearing));}animateMarker(markers[key],[c.lat,c.lng],fast?160:1100);}
-    else{markers[key]=L.marker([c.lat,c.lng],{icon:courierIcon(c,c.online),zIndexOffset:600}).addTo(map);markers[key]._cid=c.id;
-      markers[key].on('click',()=>selectCourier(c.id));}});
-  db.shops.forEach(sh=>{if(sh.lat==null||sh.lng==null)return;const key='s'+sh.id;seen.add(key);
-    if(markers[key])markers[key].setLatLng([sh.lat,sh.lng]);
-    else markers[key]=L.marker([sh.lat,sh.lng],{icon:shopIcon()}).addTo(map).bindPopup(`<b>🏪 ${esc(sh.name)}</b><br>${esc(sh.address||'')}`);});
-  Object.keys(markers).forEach(k=>{if(!seen.has(k)){map.removeLayer(markers[k]);delete markers[k];}});
-  if(routeGroup){routeGroup.clearLayers();
-    db.orders.filter(o=>['accepted','assigned','picked'].includes(o.status)).forEach(o=>{
-      const sh=shopById(o.shop_id),cp=custPoint(o,sh),cu=o.courier_id?courierById(o.courier_id):null;
-      if(sh&&cp){L.polyline([[sh.lat,sh.lng],[cp.lat,cp.lng]],{color:'#c9a227',weight:5,opacity:.28,lineCap:'round',className:'route-casing'}).addTo(routeGroup);
-        L.polyline([[sh.lat,sh.lng],[cp.lat,cp.lng]],{color:'#b98a12',weight:3.5,dashArray:'1 11',lineCap:'round',opacity:1,className:'route-flow'}).addTo(routeGroup);
-        L.marker([cp.lat,cp.lng],{icon:custIcon()}).addTo(routeGroup).bindPopup(`<b>🏠 ${esc(o.customer_name)}</b><br>${esc(o.customer_address)}<br>${esc(o.code)}`);}
-      if(cu&&cu.lat!=null){const target=o.status==='picked'&&cp?[cp.lat,cp.lng]:sh?[sh.lat,sh.lng]:null;
-        if(target)L.polyline([[cu.lat,cu.lng],target],{color:'#0d9d63',weight:4,dashArray:'1 10',lineCap:'round',opacity:.95,className:'route-flow green'}).addTo(routeGroup);}
-    });}
-  renderTrackSheet();
+function animateMarker(m, to, dur = 1400) {
+  const from = m.getLatLng();
+  if (Math.abs(to[0] - from.lat) < 1e-7 && Math.abs(to[1] - from.lng) < 1e-7) return;
+  const start = performance.now(), dLat = to[0] - from.lat, dLng = to[1] - from.lng;
+  cancelAnimationFrame(m._anim);
+  const step = t => {
+    const p = Math.min(1, (t - start) / dur);
+    const e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+    m.setLatLng([from.lat + dLat * e, from.lng + dLng * e]);
+    if (followCourier && map && String(m._cid) === String(selectedCourierId)) map.panTo(m.getLatLng(), {animate:false});
+    if (p < 1) m._anim = requestAnimationFrame(step);
+  };
+  m._anim = requestAnimationFrame(step);
 }
-
-
-async function startGps() {
-  const bar = () => $('#gps-bar'), title = () => $('#gps-title'), sub = () => $('#gps-sub');
-  if (!('geolocation' in navigator)) {
-    if (title()) title().textContent = 'المتصفح ده مش بيدعم GPS';
-    if (bar()) bar().classList.add('off');
-    return;
+function noteMovement(c) {
+  const pt = [+c.lat, +c.lng];
+  const trail = trails[c.id] || (trails[c.id] = []);
+  const last = trail[trail.length - 1];
+  if (!last || distKm({lat:last[0], lng:last[1]}, c) > 0.02) {
+    if (last) {
+      bearings[c.id] = bearingDeg(last, pt);
+      const dt = (Date.now() - (lastSeenAt[c.id] || Date.now())) / 1000;
+      if (dt > 1 && dt < 300) {
+        const v = distKm({lat:last[0], lng:last[1]}, c) / dt * 3600;
+        if (v < 140) speeds[c.id] = speeds[c.id] == null ? v : speeds[c.id] * .5 + v * .5;
+      }
+    }
+    trail.push(pt);
+    if (trail.length > 120) trail.shift();
+    lastSeenAt[c.id] = Date.now();
   }
-  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) {}
-  document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState === 'visible' && me?.role === 'courier') {
-      try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) {}
+}
+function updateMarkers(instant) {
+  if (!map) return;
+  const seen = new Set();
+  couriers.filter(c => c.lat != null && c.lng != null).forEach(c => {
+    noteMovement(c);
+    const key = 'c' + c.id; seen.add(key);
+    const on = isOnline(c);
+    if (!markers[key]) {
+      markers[key] = L.marker([+c.lat, +c.lng], {icon: pinIcon('courier', '🏍️', c.name.split(' ')[0], on, bearings[c.id])})
+        .addTo(map).on('click', () => selectCourier(c.id));
+      markers[key]._cid = c.id; markers[key]._on = on;
+    } else {
+      if (markers[key]._on !== on) {
+        markers[key].setIcon(pinIcon('courier', '🏍️', c.name.split(' ')[0], on, bearings[c.id]));
+        markers[key]._on = on;
+      } else {
+        const arrow = markers[key].getElement()?.querySelector('.dir-arrow');
+        if (arrow) arrow.style.transform = `rotate(${bearings[c.id] || 0}deg)`;
+      }
+      if (instant) markers[key].setLatLng([+c.lat, +c.lng]);
+      else animateMarker(markers[key], [+c.lat, +c.lng]);
     }
   });
-  let lastSent = 0;
-  watchId = navigator.geolocation.watchPosition(pos => {
-    if (title()) title().textContent = 'الـGPS شغال — موقعك حي على الخريطة';
-    if (sub()) sub().textContent = 'دقة الموقع حوالي ' + Math.round(pos.coords.accuracy) + ' متر — خلي الصفحة مفتوحة والشاشة منورة';
-    if (bar()) bar().classList.remove('off');
-    if(map){const ll=[pos.coords.latitude,pos.coords.longitude];
-      if(gpsCircle){gpsCircle.setLatLng(ll);gpsCircle.setRadius(pos.coords.accuracy);}
-      else gpsCircle=L.circle(ll,{radius:pos.coords.accuracy,color:'#3ddc84',weight:1.5,fillColor:'#3ddc84',fillOpacity:.14}).addTo(map);
-      if(gpsMarker)animateMarker(gpsMarker,ll,700);
-      else gpsMarker=L.marker(ll,{icon:courierIcon({name:'انت'},true),zIndexOffset:1000}).addTo(map).bindPopup('<b>🏍️ موقعك الحي</b>');}
-    
-    const now = Date.now();
-    if (now - lastSent < 5000) return;
-    lastSent = now;
-    const c = courierById(me.id); if (!c) return;
-    c.lat = pos.coords.latitude; c.lng = pos.coords.longitude; c.online = true; c.lastSeen = 'دلوقتي';
-    save(); updateMarkers();
-    const cz = $('#couriers-zone'); if (cz) cz.innerHTML = couriersHtml();
-  const cl = $('#couriers-list-zone'); if (cl) cl.innerHTML = couriersListHtml();
-  const sl = $('#shops-list-zone'); if (sl) sl.innerHTML = shopsListHtml();
-  const ch = $('#courier-zone'); if (ch && me.role==='courier') ch.innerHTML = courierHeroHtml();
-  }, err => {
-    if (title()) title().textContent = 'الـGPS مش شغال';
-    if (sub()) sub().textContent = err.code === 1
-      ? 'اسمح للموقع من إعدادات المتصفح عشان الإدارة تشوفك على الخريطة'
-      : 'مش قادرين نحدد موقعك دلوقتي، اتأكد إن الـGPS مفتوح';
-    if (bar()) bar().classList.add('off');
-  }, {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
+  if (layers.shops) shops.filter(s => s.lat != null && s.lng != null).forEach(s => {
+    const key = 's' + s.id; seen.add(key);
+    if (!markers[key]) markers[key] = L.marker([+s.lat, +s.lng], {icon: pinIcon('shop', '🏪', s.name.split(' ')[0])}).addTo(map);
+  });
+  Object.keys(markers).forEach(k => {
+    if (!seen.has(k)) { map.removeLayer(markers[k]); delete markers[k]; }
+  });
+  drawRoutes(); drawZones(); drawTrail();
 }
+function drawRoutes() {
+  routeLines.forEach(l => map.removeLayer(l)); routeLines = [];
+  if (!layers.routes) return;
+  orders.filter(o => ['assigned','picked'].includes(o.status)).forEach(o => {
+    const shop = shopById(o.shop_id), cust = custPoint(o, shop), courier = courierById(o.courier_id);
+    if (shop?.lat != null && cust) {
+      routeLines.push(L.polyline([[+shop.lat, +shop.lng], [cust.lat, cust.lng]],
+        {color:'#c9a227', weight:4, dashArray:'2 9', lineCap:'round'}).addTo(map));
+      routeLines.push(L.marker([cust.lat, cust.lng], {icon: pinIcon('cust', '🏠', 'العميل')}).addTo(map));
+    }
+    const target = o.status === 'picked' ? cust : shop;
+    if (courier?.lat != null && target) {
+      routeLines.push(L.polyline([[+courier.lat, +courier.lng], [+target.lat, +target.lng]],
+        {color:'#159947', weight:4, opacity:.75, dashArray:'8 8'}).addTo(map));
+    }
+  });
+}
+function drawZones() {
+  zoneCircles.forEach(z => map.removeLayer(z)); zoneCircles = [];
+  if (!layers.zones) return;
+  ZONES.forEach(z => {
+    zoneCircles.push(L.circle([z.lat, z.lng], {radius: z.name === 'المنصورة' ? 6000 : 9000,
+      color:'#0a1628', weight:1.5, fillColor:'#c9a227', fillOpacity:.08})
+      .addTo(map).bindTooltip(`📍 ${z.name} · ${money(z.fee)}`));
+  });
+}
+function drawTrail() {
+  if (trailLine) { map.removeLayer(trailLine); trailLine = null; }
+  if (!layers.trail || selectedCourierId == null) return;
+  const pts = trails[selectedCourierId] || [];
+  if (pts.length > 1) trailLine = L.polyline(pts, {color:'#2470c9', weight:3, opacity:.65}).addTo(map);
+}
+function renderCourierSelect() {
+  const el = $('#courier-select'); if (!el) return;
+  el.innerHTML = couriers.filter(c => c.lat != null).map(c =>
+    `<button type="button" class="${String(c.id) === String(selectedCourierId) ? 'on' : ''}" onclick="selectCourier('${c.id}')">
+      ${isOnline(c) ? '🟢' : '⚪'} 🏍️ ${esc(c.name)}</button>`).join('');
+}
+let sheetAt = 0;
+function renderTrackSheet(force) {
+  const now = Date.now();
+  if (!force && now - sheetAt < 900) return;
+  sheetAt = now;
+  const el = $('#track-sheet'); if (!el) return;
+  const cs = couriers.filter(c => c.lat != null && c.lng != null);
+  if (!cs.length) { el.hidden = true; return; }
+  let c = cs.find(x => String(x.id) === String(selectedCourierId));
+  if (!c) { c = cs.find(x => isOnline(x) && activeOrderFor(x.id)) || cs.find(isOnline) || cs[0]; selectedCourierId = c.id; }
+  const on = isOnline(c), o = activeOrderFor(c.id), shop = o ? shopById(o.shop_id) : null;
+  const target = o ? (o.status === 'picked' ? custPoint(o, shop) : shop) : null;
+  const km = target ? distKm(c, target) : null;
+  const ago = lastSeenAt[c.id] ? Math.round((now - lastSeenAt[c.id]) / 1000) : null;
+  const seenTxt = ago == null ? (c.last_seen || c.lastSeen || '—')
+    : ago < 8 ? 'دلوقتي' : ago < 60 ? `من ${ago} ثانية` : `من ${Math.round(ago / 60)} دقيقة`;
+  el.hidden = false;
+  el.innerHTML = `<div class="ts-row">
+    <div class="ts-ava">🏍️<span class="dot ${on ? 'on' : ''}"></span></div>
+    <div style="flex:1;min-width:200px">
+      <div class="ts-name">${esc(c.name)} ${ratingHtml(c)}
+        <span class="pill ${on ? 'delivered' : 'rejected'}">${on ? (o ? 'في طلب شغال' : 'متاح') : 'غير متاح'}</span></div>
+      <div class="ts-sub">${o ? `${STATUS[o.status]} · ${o.status === 'picked' ? 'في الطريق للعميل' : 'رايح يستلم من ' + esc(shop?.name || '')} · ${esc(o.code)}`
+        : `📍 ${esc(c.zone || 'الدقهلية')} · مستني طلب`}</div>
+      <div class="ts-meta">
+        <span class="chip">⏱ ${km != null ? 'وصول تقريبي ' + etaMins(km) + ' دقيقة' : '—'}</span>
+        <span class="chip">📍 ${km != null ? km.toFixed(1) + ' كم' : '—'}</span>
+        <span class="chip">🏁 ${Math.round(speeds[c.id] || 0)} كم/س</span>
+        <span class="chip">🕐 آخر تحديث ${esc(seenTxt)}</span>
+      </div>
+    </div>
+    <div class="actions" style="margin:0">${contactBtns(c.phone)}
+      <button type="button" class="btn ${followCourier ? 'btn-gold' : 'btn-navy'} btn-sm" onclick="toggleFollow()">
+        ${followCourier ? '● بنتبعه' : '◎ تتبّع'}</button>
+    </div></div>`;
+  renderCourierSelect();
+}
+window.selectCourier = id => {
+  selectedCourierId = id;
+  renderTrackSheet(true); drawTrail();
+  const m = markers['c' + id];
+  if (m && map) map.flyTo(m.getLatLng(), Math.max(map.getZoom(), 14), {duration:.7});
+};
+window.toggleFollow = () => {
+  followCourier = !followCourier;
+  $('#follow-btn')?.classList.toggle('on', followCourier);
+  renderTrackSheet(true);
+  if (followCourier && selectedCourierId != null) {
+    const m = markers['c' + selectedCourierId];
+    if (m && map) map.panTo(m.getLatLng(), {animate:true});
+  }
+  toast(followCourier ? 'بنتبع الطيّار على الخريطة 🏍️' : 'وقفنا تتبع الطيّار');
+};
+window.toggleSatellite = () => {
+  satellite = !satellite;
+  $('#sat-btn')?.classList.toggle('on', satellite);
+  if (map) addBaseLayer();
+  toast(satellite ? '🛰️ عرض القمر الصناعي' : '🗺️ عرض الخريطة العادية');
+};
+window.toggleLayer = (name, on) => { layers[name] = on; updateMarkers(true); };
+window.fitMap = () => {
+  if (!map) return;
+  const pts = Object.values(markers).map(m => m.getLatLng());
+  if (pts.length) map.fitBounds(L.latLngBounds(pts).pad(.18));
+  else map.setView(MANSOURA, 12);
+};
+window.centerMansoura = () => { if (map) map.flyTo(MANSOURA, 12, {duration:.8}); };
+window.trafficInfo = () => toast('بيانات مرور حية مش متاحة في النسخة دي — وقت الوصول محسوب بالمسافة ومتوسط سرعة الطيّار.');
+window.replayTrail = () => {
+  const pts = trails[selectedCourierId] || [];
+  if (!map || pts.length < 2) return toast('لسه مفيش مسار كفاية للإعادة — سيب الطيّار يتحرك شوية.', 'err');
+  if (replayMarker) map.removeLayer(replayMarker);
+  replayMarker = L.marker(pts[0], {icon: pinIcon('courier', '🏍️', 'إعادة')}).addTo(map);
+  let i = 0;
+  const step = () => {
+    i++;
+    if (i >= pts.length) { setTimeout(() => { if (replayMarker) map.removeLayer(replayMarker); replayMarker = null; }, 900); return; }
+    animateMarker(replayMarker, pts[i], 420);
+    setTimeout(step, 440);
+  };
+  toast('▶️ بنعيد مسار الطيّار');
+  step();
+};
+
+/* ---------- GPS الطيّار ---------- */
+async function startGps() {
+  if (!navigator.geolocation) return toast('المتصفح ده مش بيدعم GPS', 'err');
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) { /* اختياري */ }
+  watchId = navigator.geolocation.watchPosition(async pos => {
+    gpsOn = true;
+    const {latitude: lat, longitude: lng, accuracy} = pos.coords;
+    try {
+      if (MODE === 'php') await api('location', {method:'POST', body:{lat, lng}});
+      else {
+        const c = db.couriers.find(x => x.id === me.id);
+        if (c) { c.lat = lat; c.lng = lng; c.online = true; c.lastSeen = 'دلوقتي'; saveDb(); }
+        couriers = db.couriers;
+      }
+    } catch (e) { /* هنحاول تاني مع القراءة الجاية */ }
+    if (map) {
+      updateMarkers(false);
+      if (gpsCircle) map.removeLayer(gpsCircle);
+      gpsCircle = L.circle([lat, lng], {radius: accuracy || 30, color:'#2470c9', fillOpacity:.12}).addTo(map);
+    }
+    const bar = $('.gps-bar span:nth-child(2)');
+    if (bar) bar.textContent = 'GPS شغال وموقعك بيوصل للأدمن لحظة بلحظة';
+    $('.gps-dot')?.classList.add('on');
+  }, () => toast('مش قادرين نوصل لموقعك — فعّل إذن الموقع من المتصفح', 'err'),
+  {enableHighAccuracy: true, maximumAge: 5000, timeout: 20000});
+  toast('📍 بنشغّل GPS…');
+}
+window.startGps = startGps;
 function stopGps() {
-  if (watchId !== null) navigator.geolocation?.clearWatch(watchId);
-  watchId = null;
-  try { wakeLock?.release(); } catch (e) {}
-  wakeLock = null;
+  if (watchId != null) navigator.geolocation?.clearWatch(watchId);
+  watchId = null; gpsOn = false;
+  wakeLock?.release().catch(() => {}); wakeLock = null;
+}
+window.stopGps = stopGps;
+
+/* ============================================================
+   صفحات دخول منفصلة — أدمن / محل / طيّار، كل واحدة بتصميمها
+   ============================================================ */
+const LOGIN_PAGES = {
+  admin: {emoji:'🦅', title:'دخول الأدمن', sub:'غرفة عمليات النسر: الطلبات، التتبع الحي، الطيّارين والمحلات والتسوية.',
+    feats:[['box','طلبات لحظية','تنبيه فوري مع كل طلب جديد'],['map','تتبع حي','كل طيّار على الخريطة'],
+           ['users','إدارة كاملة','محلات وطيّارين ورسوم مناطق']]},
+  shop: {emoji:'🏪', title:'دخول المحل', sub:'صفحتك الخاصة: ابعت طلباتك وتابع حالتها لحد ما توصل للعميل.',
+    feats:[['bolt','طلب في ثواني','يوصل للأدمن فورًا'],['route','تابع طلبك','من التحضير لحد باب العميل'],
+           ['cash','حسابات واضحة','تحصيل ورسوم كل طلب']]},
+  courier: {emoji:'🏍️', title:'دخول الطيّار', sub:'صفحتك على الطريق: طلباتك، موقعك الحي، وأرباحك أول بأول.',
+    feats:[['map','GPS حي','موقعك بيوصل للأدمن'],['box','طلباتك واضحة','استلام وتسليم بكود تأكيد'],
+           ['cash','أرباحك','رسومك وكاشك في مكان واحد']]}
+};
+function viewLogin(role) {
+  const page = LOGIN_PAGES[role];
+  loginRole = role;
+  const opts = role === 'shop'
+    ? shops.map(s => `<option value="${s.id}">${esc(s.name)}${s.is_demo ? ' (تجريبي)' : ''}${s.zone ? ' — ' + esc(s.zone) : ''}</option>`).join('')
+    : couriers.map(c => `<option value="${c.id}">${esc(c.name)}${c.is_demo ? ' (تجريبي)' : ''}${c.zone ? ' — ' + esc(c.zone) : ''}</option>`).join('');
+  const form = needsSetup && role === 'admin' ? `
+      <h2>إعداد أول مرة 🦅</h2>
+      <p class="sub">اختار الرقم السري للأدمن (6 خانات على الأقل). ده رقمك انت بس، ومش بيظهر لحد.</p>
+      <form onsubmit="doSetup(event)">
+        <div class="field"><label>رقم الأدمن السري</label>
+          <input class="pin-input" name="pin" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6"></div>
+        <div class="field"><label>كرره تاني</label>
+          <input class="pin-input" name="pin_confirm" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6"></div>
+        <button class="btn btn-gold btn-block" type="submit">حفظ والدخول كأدمن</button>
+      </form>`
+    : `
+      <h2>${page.title}</h2><p class="sub">${page.sub}</p>
+      ${MODE === 'trial' && role !== 'admin' ? `<div class="demo-note">🧪 <b>تجريبي:</b> الرقم السري للتجربة <b>${role === 'shop' ? '1111' : '2222'}</b></div>` : ''}
+      <form onsubmit="doLogin(event)">
+        ${role !== 'admin' ? `<div class="field"><label>اختار ${role === 'shop' ? 'المحل' : 'اسمك'}</label>
+          <select name="id" required>${opts || '<option value="">لسه مفيش حسابات — الأدمن يضيفها من صفحته</option>'}</select></div>` : ''}
+        <div class="field"><label>الرقم السري</label>
+          <input class="pin-input" name="pin" type="password" inputmode="numeric" autocomplete="current-password" required></div>
+        <button class="btn btn-gold btn-block" type="submit">دخول ${page.emoji}</button>
+      </form>`;
+  return topbar() + `
+  <section class="hero"><div class="hero-eagle">${EAGLE}</div><div class="hero-in">
+    <div>
+      <span class="badge"><i></i> النسر للتوصيل · الدقهلية</span>
+      <h1>${page.emoji} ${page.title}</h1>
+      <p class="lead">${page.sub}</p>
+      <div class="hero-feats" style="grid-template-columns:repeat(3,1fr)">
+        ${page.feats.map(([ic, t, s]) => `<div class="hero-feat">${icon(ic)}<b>${t}</b><span>${s}</span></div>`).join('')}
+      </div>
+      <div class="actions" style="margin-top:26px">
+        ${Object.entries(LOGIN_PAGES).filter(([r]) => r !== role).map(([r, p]) =>
+          `<a class="btn btn-ghost" href="#/login/${r}" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.25)">${p.emoji} ${p.title}</a>`).join('')}
+        <a class="btn btn-ghost" href="#/home" style="background:transparent;color:#b9c7dd;border-color:transparent">← الصفحة الرئيسية</a>
+      </div>
+    </div>
+    <div class="login-card">${form}
+      <div class="secure-note">${icon('lock')} دخول مشفّر وآمن — الرقم السري مش بيظهر لحد</div>
+    </div>
+  </div></section>
+  <footer class="footer"><b>🦅 النسر للتوصيل</b><br>توصيل سريع وآمن داخل الدقهلية</footer>`;
 }
 
-/* ---------- Cross-tab sync + boot ---------- */
-window.addEventListener('storage', e => {
-  if (e.key !== KEY || !e.newValue) return;
-  try { db = JSON.parse(e.newValue); } catch (err) { return; }
-  if (me) refresh(); else renderLanding();
-});
-if (me && (me.role === 'admin' ? db.adminPinHash : (me.role === 'shop' ? shopById(me.id) : courierById(me.id)))) {
-  renderDashboard();
-} else {
-  me = null; sessionStorage.removeItem(KEY + '-me');
-  renderLanding();
+/* ============================================================
+   الراوتر والتشغيل
+   ============================================================ */
+const ROUTES = {
+  '/admin/orders': viewAdminOrders,
+  '/admin/couriers': viewAdminCouriers,
+  '/admin/shops': viewAdminShops,
+  '/admin/settings': viewAdminSettings,
+  '/admin/tracking': viewTracking,
+  '/shop': viewShopHome,
+  '/shop/new': viewShopNew,
+  '/shop/orders': viewShopOrders,
+  '/shop/tracking': viewTracking,
+  '/courier': viewCourierHome,
+  '/courier/orders': viewCourierOrders,
+  '/courier/earnings': viewCourierEarnings
+};
+const HOME_ROUTE = {admin:'/admin/orders', shop:'/shop', courier:'/courier'};
+function currentRoute() {
+  const h = location.hash.replace(/^#/, '');
+  return h.startsWith('/') ? h : '/home';
 }
+function render() {
+  const route = currentRoute();
+  destroyMap();
+  if (!me) {
+    if (route.startsWith('/login/')) {
+      const role = route.split('/')[2];
+      $('#app').innerHTML = LOGIN_PAGES[role] ? viewLogin(role) : viewHome();
+    } else {
+      $('#app').innerHTML = viewHome();
+      if (location.hash === '#login') $('#login')?.scrollIntoView({behavior:'smooth'});
+    }
+    return;
+  }
+  if (route === '/home' || route.startsWith('/login/') || !ROUTES[route] ||
+      !route.startsWith('/' + me.role)) {
+    location.hash = '#' + HOME_ROUTE[me.role];
+    return;
+  }
+  $('#app').innerHTML = ROUTES[route](route);
+  if (route.endsWith('/tracking')) initMap(false);
+  else if (route === '/courier') initMap(true);
+}
+window.addEventListener('hashchange', render);
+
+/* محاكاة حركة الطيّارين التجريبيين (تجربة بس) */
+function simulateStep() {
+  if (MODE === 'trial') {
+    let changed = false;
+    db.couriers.filter(c => c.is_demo && c.online && c.lat != null).forEach(c => {
+      const o = activeOrderFor(c.id);
+      const shop = o ? shopById(o.shop_id) : null;
+      const target = o ? (o.status === 'picked' ? custPoint(o, shop) : shop)
+                       : ZONES.find(z => z.name === c.zone);
+      if (!target) return;
+      const d = distKm(c, target);
+      if (d < 0.05) return;
+      const step = Math.min(0.12 / Math.max(d, 0.12), 0.06);
+      c.lat = +c.lat + (+target.lat - +c.lat) * step;
+      c.lng = +c.lng + (+target.lng - +c.lng) * step;
+      c.lastSeen = 'دلوقتي'; changed = true;
+    });
+    if (changed) { saveDb(); couriers = db.couriers; }
+  } else if (demoMode && me?.role === 'admin') {
+    api('simulate', {method:'POST', body:{}}).catch(() => {});
+  }
+}
+function isTyping() {
+  const a = document.activeElement;
+  return a && ['INPUT','SELECT','TEXTAREA'].includes(a.tagName) && a.id !== 'order-search';
+}
+async function tick() {
+  if (!me) return;
+  simulateStep();
+  try { await refreshData(); } catch (e) { return; }
+  const route = currentRoute();
+  if (route.endsWith('/tracking') || route === '/courier') {
+    if (map) { updateMarkers(false); renderTrackSheet(false); }
+    return;
+  }
+  if (!isTyping() && !$('#modal-bg')) render();
+}
+async function boot() {
+  $('#app').innerHTML = '<div style="max-width:900px;margin:60px auto;padding:0 18px">' +
+    '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>';
+  try {
+    if (MODE === 'trial') loadTrial();
+    else await loadPhp();
+  } catch (e) {
+    $('#app').innerHTML = `<div style="max-width:560px;margin:80px auto;padding:0 18px;text-align:center">
+      <div style="font-size:52px">🦅</div><h2>مش قادرين نوصل للخادم</h2>
+      <p class="muted">اتأكد إن ملفات الموقع وقاعدة البيانات متظبطة على الاستضافة، وجرّب تاني.</p>
+      <button class="btn btn-gold" onclick="location.reload()">إعادة المحاولة</button></div>`;
+    return;
+  }
+  firstLoad = true; checkNewOrders();
+  render();
+  clearInterval(pollTimer);
+  pollTimer = setInterval(tick, 4000);
+  if (MODE === 'trial') {
+    window.addEventListener('storage', e => {
+      if (e.key === KEY) { loadTrial(); if (!isTyping() && !$('#modal-bg')) render(); }
+    });
+  }
+}
+boot();
