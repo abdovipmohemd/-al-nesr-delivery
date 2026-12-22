@@ -9,7 +9,7 @@ const STEP_LABEL = {new:'تم الاستلام', accepted:'جاري التحضي
 const KEY = 'al-nesr-trial-v2-dakahlia';
 const EAGLE = `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M10 42c11-16 26-25 42-27-5 4-7 9-8 14 3-1 7-1 10 0-7 9-17 15-29 16l5 7-9-4-7 6 1-9c-2 0-4-1-5-3z" fill="#c9a227"/><circle cx="43" cy="24" r="2.6" fill="#0a1628"/></svg>`;
 
-const ICON_PATHS={shield:'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',store:'<path d="M4 7l1-3h14l1 3M4 7h16v3a3 3 0 0 1-6 0 3 3 0 0 1-4 0 3 3 0 0 1-6 0zM5 13v7h14v-7M9 20v-5h6v5"/>',bike:'<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17l3-6h4l2 6M13 11l2-4h3M9 11H6"/>',map:'<path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',bolt:'<path d="M13 2L4 14h6l-1 8 9-12h-6z"/>',cash:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>',box:'<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>',check:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',phone:'<path d="M5 4h4l2 5-3 2a13 13 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2z"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',route:'<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8 19h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h1" stroke-dasharray="3 3"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M16 5a3.5 3.5 0 0 1 0 7M21 20c0-2.5-1.8-4.3-4-4.8"/>'};
+const ICON_PATHS={shield:'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',store:'<path d="M4 7l1-3h14l1 3M4 7h16v3a3 3 0 0 1-6 0 3 3 0 0 1-4 0 3 3 0 0 1-6 0zM5 13v7h14v-7M9 20v-5h6v5"/>',bike:'<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17l3-6h4l2 6M13 11l2-4h3M9 11H6"/>',map:'<path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',bolt:'<path d="M13 2L4 14h6l-1 8 9-12h-6z"/>',cash:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>',box:'<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>',check:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',phone:'<path d="M5 4h4l2 5-3 2a13 13 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2z"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',route:'<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8 19h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h1" stroke-dasharray="3 3"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M16 5a3.5 3.5 0 0 1 0 7M21 20c0-2.5-1.8-4.3-4-4.8"/>'};
 const icon=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[n]||''}</svg>`;
 const ZONES=[{name:'المنصورة',fee:35,lat:31.0409,lng:31.3785},{name:'طلخا',fee:45,lat:31.058,lng:31.360},{name:'أجا',fee:70,lat:30.94,lng:31.29},{name:'بلقاس',fee:85,lat:31.22,lng:31.35},{name:'شربين',fee:85,lat:31.19,lng:31.52},{name:'دكرنس',fee:90,lat:31.08,lng:31.59},{name:'ميت غمر',fee:100,lat:30.716,lng:31.26},{name:'السنبلاوين',fee:80,lat:30.88,lng:31.46}];
 let routeGroup=null,gpsCircle=null,gpsMarker=null,adminTab='orders';
@@ -17,6 +17,62 @@ function custPoint(o,shop){if(o.drop_lat!=null&&o.drop_lng!=null)return{lat:+o.d
 function animateMarker(m,to,dur=1100){const from=m.getLatLng(),start=performance.now(),dLat=to[0]-from.lat,dLng=to[1]-from.lng;if(Math.abs(dLat)<1e-7&&Math.abs(dLng)<1e-7)return;const flip=dLng<0?1:-1,tilt=Math.max(-14,Math.min(14,-dLat*900));cancelAnimationFrame(m._anim);const step=t=>{const p=Math.min(1,(t-start)/dur),e=1-Math.pow(1-p,3);m.setLatLng([from.lat+dLat*e,from.lng+dLng*e]);const el=m.getElement()?.querySelector('.moto-wrap');if(el)el.style.transform=`scaleX(${flip}) rotate(${tilt*(1-p*.5)}deg)`;if(p<1)m._anim=requestAnimationFrame(step);};m._anim=requestAnimationFrame(step);}
 function ratingHtml(p){const r=Number(p.rating||0);return r>0?`<span class="rating">★ ${r.toFixed(1)}</span>`:'<span class="rating">★ جديد</span>';}
 function contactBtns(phone){if(!phone)return'';const d=String(phone).replace(/\D/g,'');return `<a class="btn btn-ghost btn-sm" href="tel:${esc(phone)}">${icon('phone')} اتصال</a><a class="btn btn-green btn-sm" target="_blank" rel="noopener" href="https://wa.me/${d.startsWith('20')?d:'2'+d}">واتساب</a>`;}
+
+/* ===== فلاتر + ETA + رسوم المناطق + تنبيهات ===== */
+let orderFilters={q:'',status:'all',zone:'all'}, peopleZone='all';
+function distKm(a,b){if(!a||!b||a.lat==null||b.lat==null)return 999;const R=6371,dLat=(+b.lat-+a.lat)*Math.PI/180,dLng=(+b.lng-+a.lng)*Math.PI/180;const x=Math.sin(dLat/2)**2+Math.cos(+a.lat*Math.PI/180)*Math.cos(+b.lat*Math.PI/180)*Math.sin(dLng/2)**2;return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));}
+function applyFees(){try{const f=JSON.parse(localStorage.getItem('al-nesr-fees-v1')||'{}');ZONES.forEach(z=>{if(Number(f[z.name])>0)z.fee=Number(f[z.name]);});}catch(e){}}
+applyFees();
+function etaText(o,shop,courier){
+  if(!courier||courier.lat==null||!['assigned','picked'].includes(o.status))return '';
+  const target=o.status==='picked'?custPoint(o,shop):shop; if(!target)return '';
+  const km=distKm(courier,target); if(km>200)return '';
+  const mins=Math.max(2,Math.round(km/28*60)+3);
+  return `⏱ وصول تقريبي ${mins} دقيقة · ${km.toFixed(1)} كم`;
+}
+function orderZone(o,shop){return shop?.zone||ZONES.find(z=>String(o.customer_address||'').includes(z.name))?.name||'';}
+function filterOrders(list,shopOf){
+  const q=orderFilters.q.trim().toLowerCase();
+  return list.filter(o=>{
+    if(orderFilters.status!=='all'&&o.status!==orderFilters.status)return false;
+    if(orderFilters.zone!=='all'&&orderZone(o,shopOf(o))!==orderFilters.zone)return false;
+    if(q){const hay=[o.code,o.customer_name,o.customer_phone,o.customer_address,o.details,shopOf(o)?.name].join(' ').toLowerCase();if(!hay.includes(q))return false;}
+    return true;
+  });
+}
+function ordersToolbarHtml(csvHtml){
+  return `<div class="orders-toolbar">
+    <div class="search-box">${icon('route')}<input id="order-search" type="search" placeholder="ابحث برقم الطلب أو العميل أو الهاتف…" value="${esc(orderFilters.q)}" oninput="setOrderFilter('q',this.value)"></div>
+    <select aria-label="فلتر الحالة" onchange="setOrderFilter('status',this.value)">
+      <option value="all" ${orderFilters.status==='all'?'selected':''}>كل الحالات</option>
+      ${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${orderFilters.status===k?'selected':''}>${v}</option>`).join('')}
+    </select>
+    <select aria-label="فلتر المنطقة" onchange="setOrderFilter('zone',this.value)">
+      <option value="all" ${orderFilters.zone==='all'?'selected':''}>كل مناطق الدقهلية</option>
+      ${ZONES.map(z=>`<option ${orderFilters.zone===z.name?'selected':''}>${z.name}</option>`).join('')}
+    </select>
+    ${csvHtml||''}
+  </div>`;
+}
+window.setOrderFilter=(k,v)=>{orderFilters[k]=v;refresh();const s=document.querySelector('#order-search');if(k==='q'&&s&&document.activeElement!==s){s.focus();s.setSelectionRange(s.value.length,s.value.length);}};
+window.setPeopleZone=v=>{peopleZone=v;refresh();};
+function peopleZoneSelect(){return `<select class="zone-filter" aria-label="فلتر منطقة" onchange="setPeopleZone(this.value)"><option value="all" ${peopleZone==='all'?'selected':''}>كل المناطق</option>${ZONES.map(z=>`<option ${peopleZone===z.name?'selected':''}>${z.name}</option>`).join('')}</select>`;}
+function settingsHtml(){
+  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('cash')}</span><h3>إعدادات رسوم التوصيل</h3></div><div class="card-body">
+    <p class="muted small" style="margin-top:0">عدّل رسوم كل منطقة في الدقهلية. الرسوم الجديدة بتتطبق على الطلبات اللي رسومها افتراضية (0) من الجهاز ده، وبتظهر في صفحة مناطق التغطية.</p>
+    <form onsubmit="saveFees(event)"><div class="fees-grid">
+    ${ZONES.map(z=>`<div class="field"><label>📍 ${z.name} (ج.م)</label><input type="number" min="0" step="1" data-fee-zone="${z.name}" value="${z.fee}"></div>`).join('')}
+    </div><div class="actions"><button class="btn btn-gold" type="submit" style="flex:1">حفظ الرسوم</button>
+    <button class="btn btn-ghost" type="button" onclick="resetFees()">رجوع للافتراضي</button></div></form>
+  </div></div>`;
+}
+window.saveFees=e=>{e.preventDefault();const f={};document.querySelectorAll('[data-fee-zone]').forEach(i=>{const v=Number(i.value);if(v>0){f[i.dataset.feeZone]=v;const z=ZONES.find(x=>x.name===i.dataset.feeZone);if(z)z.fee=v;}});
+  localStorage.setItem('al-nesr-fees-v1',JSON.stringify(f));toast('اتحفظت رسوم المناطق ✅');};
+window.resetFees=()=>{localStorage.removeItem('al-nesr-fees-v1');toast('رجعت الرسوم الافتراضية — حدّث الصفحة');};
+window.fitMap=()=>{if(!map)return;const pts=Object.values(markers).map(m=>m.getLatLng());if(pts.length)map.fitBounds(L.latLngBounds(pts).pad(.18));else map.setView([31.0409,31.3785],12);};
+window.centerMansoura=()=>{if(map)map.flyTo([31.0409,31.3785],12,{duration:.8});};
+function mapOverlayHtml(){return `<div class="map-controls"><button type="button" onclick="fitMap()" title="عرض كل المناديب والمحلات">⛶ الكل</button><button type="button" onclick="centerMansoura()" title="الرجوع للمنصورة">📍 المنصورة</button></div>
+  <div class="map-legend-overlay"><span>🏍️ مندوب</span><span>🏪 محل</span><span>🏠 عميل</span><span class="lg-gold">— مسار التوصيل</span><span class="lg-green">— المندوب لوجهته</span></div>`;}
 
 async function hashPin(pin) {
   const text = 'al-nesr-trial:' + pin;
@@ -53,9 +109,15 @@ let watchId = null, wakeLock = null, simulateTimer = null;
 
 function save() { localStorage.setItem(KEY, JSON.stringify(db)); }
 save();
-function toast(msg) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3400);
+function toast(msg,type) {
+  let stack=document.querySelector('#toast-stack');
+  if(!stack){stack=document.createElement('div');stack.id='toast-stack';stack.setAttribute('aria-live','polite');document.body.appendChild(stack);}
+  const t=document.createElement('div');t.className='toast-item'+(type==='err'?' err':'');
+  t.innerHTML='<span class="toast-ic">'+(type==='err'?'⚠️':'🦅')+'</span><span></span>';
+  t.lastChild.textContent=msg;stack.appendChild(t);
+  requestAnimationFrame(()=>t.classList.add('show'));
+  setTimeout(()=>{t.classList.remove('show');setTimeout(()=>t.remove(),300);},3600);
+  while(stack.children.length>3)stack.firstChild.remove();
 }
 function beep() {
   try {
@@ -68,12 +130,6 @@ function beep() {
       o.start(ctx.currentTime + i * .16); o.stop(ctx.currentTime + i * .16 + .32);
     });
   } catch (e) {}
-}
-function distKm(a, b) {
-  if (!a || !b || a.lat == null || b.lat == null) return 999;
-  const R = 6371, dLat = (b.lat - a.lat) * Math.PI / 180, dLng = (b.lng - a.lng) * Math.PI / 180;
-  const x = Math.sin(dLat/2)**2 + Math.cos(a.lat*Math.PI/180) * Math.cos(b.lat*Math.PI/180) * Math.sin(dLng/2)**2;
-  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1-x));
 }
 const shopById = id => db.shops.find(s => s.id === id);
 const courierById = id => db.couriers.find(c => c.id === id);
@@ -245,6 +301,7 @@ function orderCard(o) {
       <div class="spacer"></div>
       <span class="order-amount"><span class="money">${money(o.cod_amount)}</span><span class="fee">تحصيل · رسوم ${money(o.delivery_fee)}</span></span>
     </div>
+    ${etaText(o,shop,courier)?`<div class="eta-chip">${etaText(o,shop,courier)}</div>`:''}${orderZone(o,shop)?`<span class="zone-chip">📍 ${esc(orderZone(o,shop))}</span>`:''}
     ${timeline(o.status)}
     <div class="kv">
       <div><b>المحل</b>${esc(shop?.name || '')}</div>
@@ -345,7 +402,7 @@ window.addPerson = async (e, kind) => {
   const p = kind === 'shop' ? 'ns' : 'nc';
   const person = {id: db.nextId++, name: $('#'+p+'-name').value.trim(), phone: $('#'+p+'-phone').value.trim(),
     pinHash: await hashPin($('#'+p+'-pin').value), demoPin: null, is_demo: false,
-    lat: 30.05 + (Math.random()-.5)*.05, lng: 31.24 + (Math.random()-.5)*.05};
+    zone:'المنصورة', rating:0, lat: 31.0409 + (Math.random()-.5)*.04, lng: 31.3785 + (Math.random()-.5)*.04};
   if (kind === 'shop') { person.address = $('#ns-address').value.trim(); db.shops.push(person); }
   else { person.vehicle = $('#nc-vehicle').value.trim(); person.online = true; person.lastSeen = 'دلوقتي'; db.couriers.push(person); }
   save(); toast('اتضاف بنجاح'); e.target.reset(); refresh();
@@ -438,14 +495,14 @@ function couriersHtml(){
   return db.couriers.map(c=>{const on=c.online;const st=courierStats(c);return `<div class="courier-row">
     <div class="avatar ${on?'online':''}">🏍️<span class="ava-dot"></span></div>
     <div class="grow"><div class="nm">${esc(c.name)} ${c.is_demo?'<span class="badge b-demo">تجريبي</span>':''}</div>
-      <div class="muted small">${esc(c.vehicle||'موتوسيكل')}${c.zone?' — '+esc(c.zone):''} · ${st.active} طلب شغال · آخر ظهور ${esc(c.lastSeen||'—')}</div></div>
+      <div class="muted small">${esc(c.vehicle||'موتوسيكل')}${c.zone?' — '+esc(c.zone):''} · ${st.active} طلب شغال · آخر ظهور ${esc(c.lastSeen||'—')}${(()=>{const a=db.orders.find(o=>o.courier_id===c.id&&['assigned','picked'].includes(o.status));const t=a?etaText(a,shopById(a.shop_id),c):'';return t?' · '+t:'';})()}</div></div>
     ${ratingHtml(c)}<span class="presence ${on?'on':'off'}">${on?'● متاح':'○ غير متاح'}</span></div>`;}).join('')
     ||`<div class="empty"><div class="e-ic">${icon('bike')}</div><b>مفيش مناديب لسه</b>ضيف أول مندوب من قائمة المناديب</div>`;
 }
 function couriersListHtml(){
-  const list=db.couriers;
-  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('bike')}</span><h3>قائمة المناديب (${list.length})</h3><div class="spacer"></div>
-    <a class="btn btn-gold btn-sm" href="#add-people">+ إضافة مندوب</a></div><div class="card-body">
+  const list=db.couriers.filter(c=>peopleZone==='all'||c.zone===peopleZone);
+  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('bike')}</span><h3>قائمة المناديب (${list.length})</h3><div class="spacer"></div>${peopleZoneSelect()}
+    <button class="btn btn-gold btn-sm" onclick="setAdminTab('settings')">+ إضافة مندوب</button></div><div class="card-body">
     ${list.length?`<div class="people-grid">${list.map(c=>{const on=c.online;const st=courierStats(c);return `<article class="person-card">
       <div class="person-top"><div class="avatar ${on?'online':''}" style="width:56px;height:56px;flex-basis:56px;font-size:27px">🏍️<span class="ava-dot"></span></div>
         <div style="flex:1;min-width:0"><div class="nm">${esc(c.name)} ${c.is_demo?'<span class="badge b-demo">تجريبي</span>':''}</div>
@@ -462,9 +519,9 @@ function couriersListHtml(){
     </div></div>`;
 }
 function shopsListHtml(){
-  const list=db.shops;
-  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('store')}</span><h3>قائمة المحلات (${list.length})</h3><div class="spacer"></div>
-    <a class="btn btn-gold btn-sm" href="#add-people">+ إضافة محل</a></div><div class="card-body">
+  const list=db.shops.filter(sh=>peopleZone==='all'||sh.zone===peopleZone);
+  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('store')}</span><h3>قائمة المحلات (${list.length})</h3><div class="spacer"></div>${peopleZoneSelect()}
+    <button class="btn btn-gold btn-sm" onclick="setAdminTab('settings')">+ إضافة محل</button></div><div class="card-body">
     ${list.length?`<div class="people-grid">${list.map(sh=>{const st=shopStats(sh);return `<article class="person-card">
       <div class="person-top"><div class="shop-ava">🏪</div>
         <div style="flex:1;min-width:0"><div class="nm">${esc(sh.name)} ${sh.is_demo?'<span class="badge b-demo">تجريبي</span>':''}</div>
@@ -529,7 +586,7 @@ window.saveEdit=async(e,kind,id)=>{e.preventDefault();
 function renderDashboard(){
   const titles={admin:['غرفة العمليات','الطلبات والمناديب والمحلات والخريطة الحية — توصيل داخل الدقهلية'],shop:['بوابة المحل','ابعت طلباتك وتابع المندوب لحد التسليم'],courier:['بوابة المندوب','طلباتك وأرباحك وموقعك الحي على الخريطة']};
   const [t,sub]=titles[me.role];
-  const nav=[['orders','الطلبات','box'],['couriers','المناديب','bike'],['shops','المحلات','store'],['map','الخريطة الحية','map']];
+  const nav=[['orders','الطلبات','box'],['couriers','المناديب','bike'],['shops','المحلات','store'],['map','الخريطة','map'],['settings','الإعدادات','gear']];
   $('#app').innerHTML=topbar()+`<div class="dash">
     <aside class="sidebar">
       <div class="side-user"><div class="avatar ${me.role==='courier'?'online':''}">${me.role==='courier'?'🏍️':me.role==='shop'?'🏪':'🦅'}<span class="ava-dot"></span></div>
@@ -553,21 +610,22 @@ function renderDashboard(){
       <div>
         ${me.role==='shop'?shopFormHtml():''}
         <div class="card" id="orders-card"><div class="card-head"><span class="h-ic">${icon('box')}</span><h3>${me.role==='admin'?'الطلبات الواردة':me.role==='shop'?'طلباتي':'طلباتي المسندة'}</h3>
-          <div class="spacer"></div><span class="muted small" id="orders-count"></span></div>
-          <div class="card-body" id="orders-zone"><div class="skeleton"></div><div class="skeleton"></div></div></div>
+          <div class="spacer"></div><span class="muted small" id="orders-count"></span>
+          <button class="btn btn-ghost btn-sm" onclick="downloadCsv()">⬇ CSV</button></div>
+          <div class="card-body">${ordersToolbarHtml('<button class="btn btn-navy btn-sm" onclick="downloadCsv()">تصدير CSV</button>')}<div id="orders-zone"><div class="skeleton"></div><div class="skeleton"></div></div></div></div>
         ${me.role==='admin'?'<div id="settle-zone"></div>':''}
       </div>
       <div>
         <div class="card" id="map-card"><div class="card-head"><span class="h-ic">${icon('map')}</span><h3>الخريطة الحية — الدقهلية</h3><div class="spacer"></div>
           <span class="muted small">بتتزامن بين تبويبات الجهاز</span></div>
-          <div class="map-wrap"><div id="map"></div><div class="map-live-chip"><span class="dot-live"></span> تتبع حي للمناديب 🏍️</div></div>
-          <div class="map-legend"><span>🏍️ مندوب</span><span><span class="dot dot-shop"></span>محل</span><span><span class="dot dot-cust"></span>عميل</span><span>الخط الدهبي: مسار التوصيل</span></div></div>
+          <div class="map-wrap"><div id="map"></div><div class="map-live-chip"><span class="dot-live"></span> تتبع حي للمناديب 🏍️</div>${mapOverlayHtml()}</div>
+          <div class="map-legend"><span>🏍️ مندوب بيتحرك</span><span>🏪 محل</span><span>🏠 عميل</span><span><span class="dot dot-on"></span>متاح</span><span><span class="dot dot-off"></span>غير متاح</span></div></div>
         <div class="card" id="couriers-card"><div class="card-head"><span class="h-ic">${icon('bike')}</span><h3>المناديب الآن</h3></div><div id="couriers-zone"></div></div>
       </div>
     </div></section>
     ${me.role==='admin'?`<section id="panel-couriers" hidden><div id="couriers-list-zone"></div></section>
     <section id="panel-shops" hidden><div id="shops-list-zone"></div></section>
-    <div id="add-people">${adminFormsHtml()}</div>`:''}
+    <section id="panel-settings" hidden><div id="settings-zone">${settingsHtml()}</div><div id="add-people">${adminFormsHtml()}</div></section>`:''}
     </main></div>
     <nav class="bottom-nav">
       ${me.role==='admin'?nav.map(([k,l,ic])=>`<a href="#" class="${adminTab===k?'on':''}" onclick="setAdminTab('${k}');return false">${icon(ic)}${l}</a>`).join(''):
@@ -576,15 +634,16 @@ function renderDashboard(){
     <div id="edit-zone"></div>`;
   initMap(); refresh(); if (me.role==='courier') startGps();
 }
-window.setAdminTab=k=>{adminTab=k;const main=$('#panel-main'),c=$('#panel-couriers'),s=$('#panel-shops');
-  if(main)main.hidden=!(k==='orders'||k==='map'); if(c)c.hidden=k!=='couriers'; if(s)s.hidden=k!=='shops';
+window.setAdminTab=k=>{adminTab=k;const main=$('#panel-main'),c=$('#panel-couriers'),s=$('#panel-shops'),st=$('#panel-settings');
+  if(main)main.hidden=!(k==='orders'||k==='map'); if(c)c.hidden=k!=='couriers'; if(s)s.hidden=k!=='shops'; if(st)st.hidden=k!=='settings';
+  if(k==='couriers'||k==='shops'||k==='settings')window.scrollTo({top:0,behavior:'smooth'});
   document.querySelectorAll('.admin-tabs button,.side-link,.bottom-nav a').forEach((el,i)=>{});
   renderDashboardTabsOnly(k);
   if(k==='map'){setTimeout(()=>{map&&map.invalidateSize();document.querySelector('#map-card')?.scrollIntoView({behavior:'smooth'});},60);}
   if(k==='orders')window.scrollTo({top:0,behavior:'smooth'});
 };
 function renderDashboardTabsOnly(k){
-  const keys=['orders','couriers','shops','map'];
+  const keys=['orders','couriers','shops','map','settings'];
   document.querySelectorAll('.admin-tabs button').forEach((b,i)=>b.classList.toggle('on',keys[i]===k));
   document.querySelectorAll('.sidebar .side-link').forEach((b,i)=>b.classList.toggle('on',keys[i]===k));
   document.querySelectorAll('.bottom-nav a').forEach((b,i)=>b.classList.toggle('on',keys[i]===k));
@@ -605,9 +664,11 @@ function refresh() {
     if (az) az.innerHTML = n > 0 ? `<div class="alert-new">عندك ${n} طلب جديد مستني القبول والتعيين</div>` : '';
   }
   firstLoad = false;
+  applyFees();
+  const shown = filterOrders(orders, o => shopById(o.shop_id));
   const oz = $('#orders-zone');
-  if (oz) oz.innerHTML = orders.length ? orders.map(orderCard).join('') : `<div class="empty"><div class="e-ic">${icon('box')}</div><b>مفيش طلبات لسه</b>${me.role==='shop'?'ابعت أول طلب من النموذج اللي فوق':'أول ما يوصل طلب هيظهر هنا على طول'}</div>`;
-  const oc = $('#orders-count'); if (oc) oc.textContent = orders.length + ' طلب';
+  if (oz) oz.innerHTML = shown.length ? shown.map(orderCard).join('') : `<div class="empty"><div class="e-ic">${icon('box')}</div><b>${orders.length?'مفيش نتائج للفلتر ده':'مفيش طلبات لسه'}</b>${orders.length?'جرّب تغيّر البحث أو الحالة أو المنطقة':(me.role==='shop'?'ابعت أول طلب من النموذج اللي فوق':'أول ما يوصل طلب هيظهر هنا على طول')}</div>`;
+  const oc = $('#orders-count'); if (oc) oc.textContent = shown.length + ' من ' + orders.length + ' طلب';
   const cz = $('#couriers-zone'); if (cz) cz.innerHTML = couriersHtml();
   const cl = $('#couriers-list-zone'); if (cl) cl.innerHTML = couriersListHtml();
   const sl = $('#shops-list-zone'); if (sl) sl.innerHTML = shopsListHtml();
