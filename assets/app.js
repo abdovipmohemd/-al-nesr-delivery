@@ -19,7 +19,20 @@ const icon=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON_PAT
 const ZONES=[{name:'المنصورة',fee:35,lat:31.0409,lng:31.3785},{name:'طلخا',fee:45,lat:31.058,lng:31.360},{name:'أجا',fee:70,lat:30.94,lng:31.29},{name:'بلقاس',fee:85,lat:31.22,lng:31.35},{name:'شربين',fee:85,lat:31.19,lng:31.52},{name:'دكرنس',fee:90,lat:31.08,lng:31.59},{name:'ميت غمر',fee:100,lat:30.716,lng:31.26},{name:'السنبلاوين',fee:80,lat:30.88,lng:31.46}];
 let routeGroup=null,gpsCircle=null,gpsMarker=null,adminTab='orders';
 function custPoint(o,shop){if(o.drop_lat!=null&&o.drop_lng!=null)return{lat:+o.drop_lat,lng:+o.drop_lng};if(!shop||shop.lat==null)return null;let h=0;const s=String(o.code||'')+String(o.customer_address||'');for(const ch of s)h=(h*31+ch.charCodeAt(0))>>>0;return{lat:+shop.lat+(((h%100)/100)-.5)*.05,lng:+shop.lng+((((h>>7)%100)/100)-.5)*.06};}
-function animateMarker(m,to,dur=1100){const from=m.getLatLng(),start=performance.now(),dLat=to[0]-from.lat,dLng=to[1]-from.lng;if(Math.abs(dLat)<1e-7&&Math.abs(dLng)<1e-7)return;const flip=dLng<0?1:-1,tilt=Math.max(-14,Math.min(14,-dLat*900));cancelAnimationFrame(m._anim);const step=t=>{const p=Math.min(1,(t-start)/dur),e=1-Math.pow(1-p,3);m.setLatLng([from.lat+dLat*e,from.lng+dLng*e]);const el=m.getElement()?.querySelector('.moto-wrap');if(el)el.style.transform=`scaleX(${flip}) rotate(${tilt*(1-p*.5)}deg)`;if(p<1)m._anim=requestAnimationFrame(step);};m._anim=requestAnimationFrame(step);}
+function animateMarker(m,to,dur=1100){const from=m.getLatLng(),start=performance.now(),dLat=to[0]-from.lat,dLng=to[1]-from.lng;
+  const distM=distKm({lat:from.lat,lng:from.lng},{lat:to[0],lng:to[1]})*1000;
+  if(distM>4){m._bearing=bearingDeg([from.lat,from.lng],to);
+    const now=Date.now(),dt=m._lastT?(now-m._lastT)/1000:0;
+    if(dt>.4&&dt<120){const v=distM/dt*3.6;if(v<140)m._speed=m._speed==null?v:m._speed*.55+v*.45;}
+    m._lastT=now;
+    const ar=m.getElement()?.querySelector('.dir-arrow');if(ar)ar.style.transform=`rotate(${m._bearing}deg)`;}
+  if(Math.abs(dLat)<1e-7&&Math.abs(dLng)<1e-7)return;
+  cancelAnimationFrame(m._anim);
+  const step=t=>{const p=Math.min(1,(t-start)/dur),e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+    m.setLatLng([from.lat+dLat*e,from.lng+dLng*e]);
+    if(followCourier&&map&&m._cid!=null&&String(m._cid)===String(selectedCourierId))map.panTo(m.getLatLng(),{animate:false});
+    if(p<1)m._anim=requestAnimationFrame(step);else if(m._cid!=null)renderTrackSheet();};
+  m._anim=requestAnimationFrame(step);}
 function ratingHtml(p){const r=Number(p.rating||0);return r>0?`<span class="rating">★ ${r.toFixed(1)}</span>`:'<span class="rating">★ جديد</span>';}
 function contactBtns(phone){if(!phone)return'';const d=String(phone).replace(/\D/g,'');return `<a class="btn btn-ghost btn-sm" href="tel:${esc(phone)}">${icon('phone')} اتصال</a><a class="btn btn-green btn-sm" target="_blank" rel="noopener" href="https://wa.me/${d.startsWith('20')?d:'2'+d}">واتساب</a>`;}
 
@@ -76,8 +89,48 @@ window.saveFees=e=>{e.preventDefault();const f={};document.querySelectorAll('[da
 window.resetFees=()=>{localStorage.removeItem('al-nesr-fees-v1');toast('رجعت الرسوم الافتراضية — حدّث الصفحة');};
 window.fitMap=()=>{if(!map)return;const pts=Object.values(markers).map(m=>m.getLatLng());if(pts.length)map.fitBounds(L.latLngBounds(pts).pad(.18));else map.setView([31.0409,31.3785],12);};
 window.centerMansoura=()=>{if(map)map.flyTo([31.0409,31.3785],12,{duration:.8});};
-function mapOverlayHtml(){return `<div class="map-controls"><button type="button" onclick="fitMap()" title="عرض كل المناديب والمحلات">⛶ الكل</button><button type="button" onclick="centerMansoura()" title="الرجوع للمنصورة">📍 المنصورة</button></div>
-  <div class="map-legend-overlay"><span>🏍️ مندوب</span><span>🏪 محل</span><span>🏠 عميل</span><span class="lg-gold">— مسار التوصيل</span><span class="lg-green">— المندوب لوجهته</span></div>`;}
+function mapOverlayHtml(){return `<div class="map-controls"><button type="button" onclick="fitMap()" title="عرض الكل">⛶ الكل</button><button type="button" onclick="centerMansoura()" title="المنصورة">📍 المنصورة</button><button type="button" class="${followCourier?'on':''}" onclick="toggleFollow()" title="تتبع المندوب">◎ تتبّع</button></div>
+  <div class="map-chips"><span>🏍️ مندوب</span><span>🏪 محل</span><span>🏠 عميل</span></div>
+  <div id="track-sheet" class="track-sheet" hidden></div>`;}
+const trackCouriers=()=>people.couriers, trackOrders=()=>orders, trackShop=id=>people.shops.find(x=>x.id==id), trackOnline=c=>!!Number(c.is_online), trackLastSeen=c=>c.last_seen;
+
+/* ===== Premium live tracking (Uber/Talabat style) ===== */
+let selectedCourierId=null, followCourier=false;
+function bearingDeg(a,b){const y=Math.sin((b[1]-a[1])*Math.PI/180)*Math.cos(b[0]*Math.PI/180);
+  const x=Math.cos(a[0]*Math.PI/180)*Math.sin(b[0]*Math.PI/180)-Math.sin(a[0]*Math.PI/180)*Math.cos(b[0]*Math.PI/180)*Math.cos((b[1]-a[1])*Math.PI/180);
+  return (Math.atan2(y,x)*180/Math.PI+360)%360;}
+function activeOrderFor(cid){return trackOrders().find(o=>String(o.courier_id)===String(cid)&&['assigned','picked'].includes(o.status));}
+function targetFor(c){const o=activeOrderFor(c.id);if(!o)return null;const sh=trackShop(o.shop_id);
+  const t=o.status==='picked'?custPoint(o,sh):sh;return t?{o,shop:sh,point:t,label:o.status==='picked'?'لحد العميل':'لحد المحل'}:null;}
+window.selectCourier=id=>{selectedCourierId=id;renderTrackSheet(true);const m=markers['c'+id];
+  if(m&&map)map.flyTo(m.getLatLng(),Math.max(map.getZoom(),14),{duration:.7});};
+window.toggleFollow=()=>{followCourier=!followCourier;renderTrackSheet(true);
+  if(followCourier&&selectedCourierId!=null){const m=markers['c'+selectedCourierId];if(m&&map)map.panTo(m.getLatLng(),{animate:true});}
+  toast(followCourier?'بنتبع المندوب على الخريطة 🏍️':'وقفنا تتبع المندوب');};
+let _sheetAt=0;
+function renderTrackSheet(force){
+  const _now=Date.now();if(!force&&_now-_sheetAt<900)return;_sheetAt=_now;
+  const el=document.querySelector('#track-sheet');if(!el)return;
+  const cs=trackCouriers().filter(c=>c.lat!=null&&c.lng!=null);
+  if(!cs.length){el.innerHTML='';el.hidden=true;return;}
+  let c=cs.find(x=>String(x.id)===String(selectedCourierId));
+  if(!c){c=cs.find(x=>trackOnline(x)&&activeOrderFor(x.id))||cs.find(x=>trackOnline(x))||cs[0];selectedCourierId=c.id;}
+  const on=trackOnline(c),tg=targetFor(c),m=markers['c'+c.id];
+  const speed=m&&m._speed!=null?Math.round(m._speed):0;
+  const eta=tg?etaText(tg.o,tg.shop,c):'';
+  const dist=tg?distKm(c,tg.point):null;
+  const ago=c._seenAt?Math.max(0,Math.round((Date.now()-c._seenAt)/1000)):null;
+  const seen=ago==null?(trackLastSeen(c)||'—'):ago<8?'دلوقتي':ago<60?'من '+ago+' ثانية':'من '+Math.round(ago/60)+' دقيقة';
+  el.hidden=false;
+  el.innerHTML=`<div class="ts-grab"></div><div class="ts-row">
+    <div class="ts-ava ${on?'on':''}">🏍️<span class="ts-dot"></span></div>
+    <div class="ts-main"><div class="ts-name">${esc(c.name)} <span class="ts-status ${on?'on':''}">${on?(tg?'في طلب شغال':'متاح'):'غير متاح'}</span></div>
+    <div class="ts-sub">${tg?esc(STATUS[tg.o.status]||'')+' · '+tg.label+' · '+esc(tg.shop?.name||''):esc(c.zone||'الدقهلية')+' · مستني طلب'}</div>
+    <div class="ts-meta"><span>⏱ ${eta?esc(eta.replace('⏱ وصول تقريبي ','')):'—'}</span><span>📍 ${dist!=null?dist.toFixed(1)+' كم':'—'}</span><span>🏁 ${speed} كم/س</span><span>🕐 آخر تحديث ${esc(seen)}</span></div></div>
+    <div class="ts-actions">${contactBtns(c.phone)}
+    <button type="button" class="btn ${followCourier?'btn-gold':'btn-navy'} btn-sm" onclick="toggleFollow()">${followCourier?'● بنتبعه':'◎ تتبّع'}</button></div></div>
+    ${cs.length>1?`<div class="ts-pick">${cs.map(x=>`<button type="button" class="${String(x.id)===String(c.id)?'on':''}" onclick="selectCourier('${x.id}')">🏍️ ${esc(String(x.name).split(' ')[0])}</button>`).join('')}</div>`:''}`;
+}
 
 async function api(action, opts = {}) {
   const res = await fetch('api.php?action=' + action, {
@@ -527,8 +580,7 @@ function renderDashboard(){
       <div>
         <div class="card" id="map-card"><div class="card-head"><span class="h-ic">${icon('map')}</span><h3>الخريطة الحية — الدقهلية</h3><div class="spacer"></div>
           <span class="muted small">تحديث تلقائي كل 4 ثواني</span></div>
-          <div class="map-wrap"><div id="map"></div><div class="map-live-chip"><span class="dot-live"></span> تتبع حي للمناديب 🏍️</div>${mapOverlayHtml()}</div>
-          <div class="map-legend"><span>🏍️ مندوب بيتحرك</span><span>🏪 محل</span><span>🏠 عميل</span><span><span class="dot dot-on"></span>متاح</span><span><span class="dot dot-off"></span>غير متاح</span></div></div>
+          <div class="map-wrap"><div id="map"></div><div class="map-live-chip"><span class="dot-live"></span> تتبع حي للمناديب 🏍️</div>${mapOverlayHtml()}</div></div>
         <div class="card" id="couriers-card"><div class="card-head"><span class="h-ic">${icon('bike')}</span><h3>المناديب الآن</h3></div><div id="couriers-zone"></div></div>
       </div>
     </div></section>
@@ -595,24 +647,27 @@ window.refresh = refresh;
 /* ================= Map + GPS ================= */
 function initMap(){
   if(typeof L==='undefined')return;
-  map=L.map('map',{zoomControl:true}).setView([31.0409,31.3785],12);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  map=L.map('map',{zoomControl:true,attributionControl:true}).setView([31.0409,31.3785],13);
+  const tiles=L.tileLayer('https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+  let tileFallback=false;tiles.on('tileerror',()=>{if(tileFallback)return;tileFallback=true;map.removeLayer(tiles);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);});
+  map.on('dragstart',()=>{if(followCourier){followCourier=false;renderTrackSheet(true);}});
   routeGroup=L.layerGroup().addTo(map); markers={};
 }
-function courierIcon(c,on){
-  return L.divIcon({className:'',iconSize:[54,68],iconAnchor:[27,30],
-    html:`<div class="courier-marker ${on?'online':'offline'}"><span class="ring"></span><span class="moto-wrap" style="display:grid;place-items:center"><span class="moto-badge">🏍️</span></span><span class="m-label">${esc(c.name.split(' ')[0])}</span></div>`});
+function courierIcon(c,on,bearing){
+  return L.divIcon({className:'',iconSize:[58,72],iconAnchor:[29,34],
+    html:`<div class="courier-marker ${on?'online':'offline'}"><span class="ring"></span><span class="dir-arrow" style="transform:rotate(${bearing||0}deg)"><i></i></span><span class="moto-wrap"><span class="moto-badge">🏍️</span></span><span class="m-label">${esc(String(c.name).split(' ')[0])}</span></div>`});
 }
-function shopIcon(){return L.divIcon({className:'',iconSize:[40,40],iconAnchor:[20,36],html:'<div class="shop-marker"><span>🏪</span></div>'});}
-function custIcon(){return L.divIcon({className:'',iconSize:[40,40],iconAnchor:[20,36],html:'<div class="cust-marker"><span>🏠</span></div>'});}
+function shopIcon(){return L.divIcon({className:'',iconSize:[42,50],iconAnchor:[21,46],html:'<div class="shop-marker"><span>🏪</span></div>'});}
+function custIcon(){return L.divIcon({className:'',iconSize:[42,50],iconAnchor:[21,46],html:'<div class="cust-marker"><span>🏠</span></div>'});}
 
 function updateMarkers(fast){
   if(!map)return;
   const seen=new Set();
   people.couriers.forEach(c=>{if(c.lat==null||c.lng==null)return;const key='c'+c.id;seen.add(key);const on=!!Number(c.is_online);
-    if(markers[key]){markers[key].setIcon(courierIcon(c,on));animateMarker(markers[key],[+c.lat,+c.lng],fast?160:1100);}
-    else markers[key]=L.marker([+c.lat,+c.lng],{icon:courierIcon(c,on)}).addTo(map)
-      .bindPopup(`<b>🏍️ ${esc(c.name)}</b><br>${on?'متاح':'غير متاح'} — ${esc(c.vehicle||'')}${c.zone?'<br>'+esc(c.zone):''}`);});
+    c._seenAt=Date.now();if(markers[key]){markers[key]._cid=c.id;if(markers[key]._on!==on){markers[key]._on=on;markers[key].setIcon(courierIcon(c,on,markers[key]._bearing));}animateMarker(markers[key],[+c.lat,+c.lng],fast?160:1100);}
+    else{markers[key]=L.marker([+c.lat,+c.lng],{icon:courierIcon(c,on),zIndexOffset:600}).addTo(map);markers[key]._cid=c.id;
+      markers[key].on('click',()=>selectCourier(c.id));}});
   people.shops.forEach(sh=>{if(sh.lat==null||sh.lng==null)return;const key='s'+sh.id;seen.add(key);
     if(markers[key])markers[key].setLatLng([+sh.lat,+sh.lng]);
     else markers[key]=L.marker([+sh.lat,+sh.lng],{icon:shopIcon()}).addTo(map).bindPopup(`<b>🏪 ${esc(sh.name)}</b><br>${esc(sh.address||'')}`);});
@@ -621,11 +676,13 @@ function updateMarkers(fast){
     orders.filter(o=>['accepted','assigned','picked'].includes(o.status)).forEach(o=>{
       const sh=people.shops.find(x=>x.id==o.shop_id),cp=custPoint(o,sh),cu=people.couriers.find(x=>x.id==o.courier_id);
       const pickup=(o.pickup_lat!=null)?{lat:+o.pickup_lat,lng:+o.pickup_lng}:sh;
-      if(pickup&&cp){L.polyline([[pickup.lat,pickup.lng],[cp.lat,cp.lng]],{color:'#e9cd6b',weight:3.5,dashArray:'2 9',lineCap:'round',opacity:.95}).addTo(routeGroup);
+      if(pickup&&cp){L.polyline([[pickup.lat,pickup.lng],[cp.lat,cp.lng]],{color:'#c9a227',weight:5,opacity:.28,lineCap:'round',className:'route-casing'}).addTo(routeGroup);
+        L.polyline([[pickup.lat,pickup.lng],[cp.lat,cp.lng]],{color:'#b98a12',weight:3.5,dashArray:'1 11',lineCap:'round',opacity:1,className:'route-flow'}).addTo(routeGroup);
         L.marker([cp.lat,cp.lng],{icon:custIcon()}).addTo(routeGroup).bindPopup(`<b>🏠 ${esc(o.customer_name)}</b><br>${esc(o.customer_address)}<br>${esc(o.code)}`);}
       if(cu&&cu.lat!=null){const target=o.status==='picked'&&cp?[cp.lat,cp.lng]:pickup?[pickup.lat,pickup.lng]:null;
-        if(target)L.polyline([[+cu.lat,+cu.lng],target],{color:'#3ddc84',weight:3,opacity:.75}).addTo(routeGroup);}
+        if(target)L.polyline([[+cu.lat,+cu.lng],target],{color:'#0d9d63',weight:4,dashArray:'1 10',lineCap:'round',opacity:.95,className:'route-flow green'}).addTo(routeGroup);}
     });}
+  renderTrackSheet();
 }
 
 
