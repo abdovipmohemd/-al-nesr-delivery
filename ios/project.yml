@@ -1,0 +1,38 @@
+name: AlNesr
+options:
+  bundleIdPrefix: com.abdovipmohemd
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+targets:
+  AlNesr:
+    type: application
+    platform: iOS
+    sources:
+      - path: AlNesr
+        excludes:
+          - Info.plist
+    info:
+      path: AlNesr/Info.plist
+      properties:
+        CFBundleDisplayName: "النسر للتوصيل"
+        UILaunchStoryboardName: ""
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSLocationWhenInUseUsageDescription: "النسر بيستخدم موقع الطيّار عشان الأدمن والعميل يشوفوا التتبع الحي داخل الدقهلية."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "النسر بيستخدم موقع الطيّار في الخلفية أثناء التوصيل عشان التتبع يفضل شغال."
+        UIBackgroundModes:
+          - location
+        UIRequiresFullScreen: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.abdovipmohemd.alnesr
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
