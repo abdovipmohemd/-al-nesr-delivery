@@ -117,7 +117,7 @@ struct CourierSheet: View {
         Card {
             HStack(spacing: 12) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 16).fill(Theme.goldSoft).frame(width: 54, height: 54)
+                    Circle().fill(Theme.navy).frame(width: 54, height: 54).overlay(Circle().stroke(Theme.gold, lineWidth: 1.5))
                     Text("🏍️").font(.system(size: 27))
                     Circle().fill(courier.online ? Theme.green : Color.gray)
                         .frame(width: 12, height: 12)
@@ -136,23 +136,22 @@ struct CourierSheet: View {
                 Chip(text: courier.online ? "متاح" : "غير متاح",
                      color: courier.online ? Theme.green : Color.gray)
             }
-            HStack(spacing: 8) {
-                if let order {
-                    let dest = order.status == .assigned
-                        ? (store.shop(order.shopId)?.coordinate ?? order.customerCoordinate)
-                        : order.customerCoordinate
-                    let km = distanceKm(courier.coordinate, dest)
-                    Chip(text: "⏱ \(etaMinutes(km: km)) دقيقة")
+            if let order {
+                let dest = order.status == .assigned
+                    ? (store.shop(order.shopId)?.coordinate ?? order.customerCoordinate)
+                    : order.customerCoordinate
+                let km = distanceKm(courier.coordinate, dest)
+                HStack(spacing: 8) {
+                    Chip(text: "⏱ وصول تقريبي \(etaMinutes(km: km)) دقيقة", color: Theme.green)
                     Chip(text: "📍 \(String(format: "%.1f", km)) كم")
+                    Chip(text: "🏁 \(Int(courier.speedKmh)) كم/س")
                 }
-                Chip(text: "🏁 \(Int(courier.speedKmh)) كم/س")
-                Chip(text: "🕐 دلوقتي", color: Theme.green)
             }
             HStack(spacing: 10) {
                 Link(destination: URL(string: "tel://\(courier.phone)")!) {
                     Label("اتصال", systemImage: "phone.fill")
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
-                        .background(Theme.bg).foregroundColor(Theme.navy)
+                        .background(Theme.bg).foregroundColor(Theme.ink)
                         .clipShape(RoundedRectangle(cornerRadius: 14)).font(.subheadline.bold())
                 }
                 Link(destination: URL(string: "https://wa.me/2\(courier.phone)")!) {
