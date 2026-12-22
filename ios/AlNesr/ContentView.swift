@@ -113,7 +113,7 @@ struct SplashView: View {
     ]
     var body: some View {
         ZStack {
-            RadialGradient(colors: [Theme.navy2, Theme.navy, Color(red: 0.02, green: 0.04, blue: 0.09)],
+            RadialGradient(colors: [Color(red:0.16,green:0.13,blue:0.05), Color.black, Color.black],
                            center: .center, startRadius: 40, endRadius: 560).ignoresSafeArea()
             Circle().fill(Theme.gold.opacity(0.13)).frame(width: 330, height: 330)
                 .blur(radius: 55).offset(y: -90)
@@ -128,9 +128,20 @@ struct SplashView: View {
             VStack(spacing: 4) {
                 Spacer(minLength: 36)
                 ZStack {
-                    Circle().stroke(Theme.gold.opacity(0.55), lineWidth: 2).frame(width: 128, height: 128)
-                    Circle().fill(Color.white.opacity(0.07)).frame(width: 118, height: 118)
-                    Text("🦅").font(.system(size: 76))
+                    // expanding gold wing arcs
+                    ForEach(0..<3, id: \.self) { i in
+                        Capsule().fill(Theme.gold.opacity(0.85 - Double(i) * 0.22))
+                            .frame(width: 92 - CGFloat(i) * 16, height: 7)
+                            .rotationEffect(.degrees(-24 + Double(i) * 13))
+                            .offset(x: logoIn ? -118 : -30, y: -34 + CGFloat(i) * 30)
+                        Capsule().fill(Theme.gold.opacity(0.85 - Double(i) * 0.22))
+                            .frame(width: 92 - CGFloat(i) * 16, height: 7)
+                            .rotationEffect(.degrees(24 - Double(i) * 13))
+                            .offset(x: logoIn ? 118 : 30, y: -34 + CGFloat(i) * 30)
+                    }
+                    Circle().stroke(Theme.gold.opacity(0.35), lineWidth: 2)
+                        .frame(width: logoIn ? 238 : 120, height: logoIn ? 238 : 120)
+                    NesrLogoView(size: 205)
                 }
                 .scaleEffect(logoIn ? 1 : 0.25)
                 .offset(y: logoIn ? 0 : -150)
@@ -138,9 +149,21 @@ struct SplashView: View {
                 .opacity(logoIn ? 1 : 0)
                 Text("النسر للتوصيل").font(.system(size: 40, weight: .heavy)).foregroundColor(.white)
                     .opacity(textIn ? 1 : 0).offset(y: textIn ? 0 : 18)
-                Text("AL-NESR DELIVERY · DAKAHLIA").font(.caption.bold()).tracking(3)
+                Text("ELNESR · سرعة .. ثقة .. أمان").font(.caption.bold()).tracking(3)
                     .foregroundColor(Theme.gold).opacity(textIn ? 1 : 0)
                 DeliveryBagView(itemsIn: itemsIn, bagIn: bagIn).padding(.top, 8)
+                ZStack {
+                    Capsule().fill(Theme.gold.opacity(0.35)).frame(width: 300, height: 3).offset(y: 24)
+                    HStack(spacing: 5) {
+                        ForEach(0..<4, id: \.self) { _ in
+                            Capsule().fill(Theme.gold).frame(width: 26, height: 4)
+                        }
+                    }.offset(x: itemsIn ? -72 : -190, y: 2).opacity(itemsIn ? 0.9 : 0)
+                    Text("🛵").font(.system(size: 52))
+                        .scaleEffect(x: -1, y: 1)
+                        .offset(x: itemsIn ? 118 : -230, y: -4)
+                        .animation(.easeInOut(duration: 1.35).delay(0.25), value: itemsIn)
+                }.frame(height: 58)
                 HStack(spacing: 9) {
                     ForEach(0..<3, id: \.self) { i in
                         Circle().fill(Theme.gold).frame(width: 8, height: 8)
@@ -149,7 +172,7 @@ struct SplashView: View {
                                 .delay(Double(i) * 0.15), value: spin)
                     }
                 }.padding(.top, 16)
-                Text("طلبك بيتحرك قدام عينك").font(.subheadline).foregroundColor(.white.opacity(0.72))
+                Text("لتوصيل الطلبات داخل المنصورة").font(.subheadline).foregroundColor(.white.opacity(0.72))
                     .padding(.top, 8).opacity(textIn ? 1 : 0)
                 Spacer(minLength: 26)
             }
@@ -212,12 +235,12 @@ struct LoginHome: View {
             ScrollView {
                 VStack(spacing: 18) {
                     ZStack {
-                        LinearGradient(colors: [Theme.navy, Theme.navy2],
+                        LinearGradient(colors: [Color.black, Color(red:0.14,green:0.11,blue:0.04)],
                                        startPoint: .topLeading, endPoint: .bottomTrailing)
                         VStack(spacing: 10) {
-                            EagleMark(size: 72)
+                            NesrLogoView(size: 118)
                             Text("النسر للتوصيل").font(.system(size: 32, weight: .heavy)).foregroundColor(.white)
-                            Text("توصيل داخل الدقهلية — المنصورة وكل مراكزها")
+                            Text("لتوصيل الطلبات داخل المنصورة — سرعة .. ثقة .. أمان")
                                 .font(.subheadline).foregroundColor(.white.opacity(0.8))
                             HStack(spacing: 8) {
                                 Chip(text: "⚡ طلب فوري", color: Theme.gold)
