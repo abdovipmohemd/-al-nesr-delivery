@@ -209,11 +209,11 @@ case 'create_shop': case 'create_courier': {
     $name = str($b['name'] ?? '', 160); $phone = str($b['phone'] ?? '', 32); $pin = str($b['pin'] ?? '', 32);
     if ($name === '' || strlen($pin) < 4) jsonOut(['error' => 'الاسم والرقم السري (4 أرقام على الأقل) مطلوبين'], 422);
     if ($action === 'create_shop') {
-        $pdo->prepare('INSERT INTO shops (name,phone,address,lat,lng,pin_hash) VALUES (?,?,?,?,?,?)')
-            ->execute([$name, $phone, str($b['address'] ?? ''), coord($b['lat'] ?? null), coord($b['lng'] ?? null), password_hash($pin, PASSWORD_DEFAULT)]);
+        $pdo->prepare('INSERT INTO shops (name,phone,address,zone,rating,lat,lng,pin_hash) VALUES (?,?,?,?,?,?,?,?)')
+            ->execute([$name, $phone, str($b['address'] ?? ''), str($b['zone'] ?? 'المنصورة', 80), max(0, min(5, num($b['rating'] ?? 0))), coord($b['lat'] ?? null), coord($b['lng'] ?? null), password_hash($pin, PASSWORD_DEFAULT)]);
     } else {
-        $pdo->prepare('INSERT INTO couriers (name,phone,vehicle,pin_hash) VALUES (?,?,?,?)')
-            ->execute([$name, $phone, str($b['vehicle'] ?? 'موتوسيكل', 80), password_hash($pin, PASSWORD_DEFAULT)]);
+        $pdo->prepare('INSERT INTO couriers (name,phone,vehicle,zone,rating,lat,lng,pin_hash) VALUES (?,?,?,?,?,?,?,?)')
+            ->execute([$name, $phone, str($b['vehicle'] ?? 'موتوسيكل', 80), str($b['zone'] ?? 'المنصورة', 80), max(0, min(5, num($b['rating'] ?? 0))), coord($b['lat'] ?? null), coord($b['lng'] ?? null), password_hash($pin, PASSWORD_DEFAULT)]);
     }
     jsonOut(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
 }
