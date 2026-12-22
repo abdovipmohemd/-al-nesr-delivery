@@ -54,13 +54,20 @@ function initSchema(PDO $pdo): void {
     $eng = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
     $pdo->exec("CREATE TABLE IF NOT EXISTS shops (id $pk, name VARCHAR(160) NOT NULL, phone VARCHAR(32) DEFAULT '', address VARCHAR(255) DEFAULT '', zone VARCHAR(80) DEFAULT 'المنصورة', rating DOUBLE DEFAULT 0, lat DOUBLE NULL, lng DOUBLE NULL, pin_hash VARCHAR(255) NOT NULL, is_demo INT DEFAULT 0, created_at $ts)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS couriers (id $pk, name VARCHAR(160) NOT NULL, phone VARCHAR(32) DEFAULT '', vehicle VARCHAR(80) DEFAULT '', zone VARCHAR(80) DEFAULT 'المنصورة', rating DOUBLE DEFAULT 0, pin_hash VARCHAR(255) NOT NULL, is_online INT DEFAULT 0, lat DOUBLE NULL, lng DOUBLE NULL, last_seen TEXT NULL, is_demo INT DEFAULT 0, created_at $ts)$eng");
-    $pdo->exec("CREATE TABLE IF NOT EXISTS orders (id $pk, code VARCHAR(24) NOT NULL UNIQUE, shop_id INT NOT NULL, courier_id INT NULL, customer_name VARCHAR(160) NOT NULL, customer_phone VARCHAR(32) NOT NULL, customer_address VARCHAR(255) NOT NULL, details TEXT, cod_amount DECIMAL(10,2) DEFAULT 0, delivery_fee DECIMAL(10,2) DEFAULT 0, status VARCHAR(24) DEFAULT 'new', confirm_code VARCHAR(8) NOT NULL, pickup_lat DOUBLE NULL, pickup_lng DOUBLE NULL, drop_lat DOUBLE NULL, drop_lng DOUBLE NULL, settled INT DEFAULT 0, is_demo INT DEFAULT 0, created_at $ts, updated_at $ts)$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS orders (id $pk, code VARCHAR(24) NOT NULL UNIQUE, shop_id INT NOT NULL, courier_id INT NULL, customer_name VARCHAR(160) NOT NULL, customer_phone VARCHAR(32) NOT NULL, customer_address VARCHAR(255) NOT NULL, details TEXT, cod_amount DECIMAL(10,2) DEFAULT 0, delivery_fee DECIMAL(10,2) DEFAULT 0, status VARCHAR(24) DEFAULT 'new', pickup_code VARCHAR(8) NULL, confirm_code VARCHAR(8) NULL, pickup_lat DOUBLE NULL, pickup_lng DOUBLE NULL, drop_lat DOUBLE NULL, drop_lng DOUBLE NULL, settled INT DEFAULT 0, is_demo INT DEFAULT 0, created_at $ts, updated_at $ts)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS events (id $pk, order_id INT NULL, type VARCHAR(40) NOT NULL, message VARCHAR(255) NOT NULL, created_at $ts)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS login_attempts (id $pk, attempt_key VARCHAR(120) NOT NULL, created_at $ts)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS settings (setting_key VARCHAR(80) PRIMARY KEY, setting_value TEXT NULL)$eng");
     foreach (['shops','couriers'] as $t) {
         try { $pdo->exec("ALTER TABLE $t ADD COLUMN zone VARCHAR(80) DEFAULT 'المنصورة'"); } catch (Throwable $e) {}
         try { $pdo->exec("ALTER TABLE $t ADD COLUMN rating DOUBLE DEFAULT 0"); } catch (Throwable $e) {}
+    }
+    try { $pdo->exec("ALTER TABLE orders ADD COLUMN pickup_code VARCHAR(8) NULL"); } catch (Throwable $e) {}
+    // ترحيل الطلبات القديمة: كود الاستلام من المحل أرقام بس زي 444
+    foreach ($pdo->query("SELECT id, pickup_code, confirm_code FROM orders WHERE pickup_code IS NULL OR pickup_code='' OR pickup_code LIKE '#%'")->fetchAll() as $row) {
+        $digits = preg_replace('/\D/', '', (string)($row['pickup_code'] ?: ($row['confirm_code'] ?? '')));
+        $code = str_pad(substr($digits !== '' ? $digits : (string)random_int(100, 999), -3), 3, '0', STR_PAD_LEFT);
+        $pdo->prepare('UPDATE orders SET pickup_code=? WHERE id=?')->execute([$code, $row['id']]);
     }
     // بيانات المحل/المندوب التجريبية لا تُنشأ إلا في وضع التجربة الصريح.
     if (!empty($config['demo_mode']) || !empty($config['seed_demo'])) seedDemo($pdo);
@@ -78,8 +85,8 @@ function seedDemo(PDO $pdo): void {
     $insC->execute(['محمد أيمن (تجريبي)', '01100000001', 'موتوسيكل', 'المنصورة', 4.9, password_hash('2222', PASSWORD_DEFAULT), 31.045, 31.385]);
     $insC->execute(['أحمد سامي (تجريبي)', '01100000002', 'موتوسيكل', 'طلخا', 4.7, password_hash('2222', PASSWORD_DEFAULT), 31.055, 31.365]);
     $insC->execute(['كريم حسن (تجريبي)', '01100000003', 'موتوسيكل', 'أجا', 4.5, password_hash('2222', PASSWORD_DEFAULT), 30.94, 31.29]);
-    $insO = $pdo->prepare('INSERT INTO orders (code,shop_id,customer_name,customer_phone,customer_address,details,cod_amount,delivery_fee,status,confirm_code,pickup_lat,pickup_lng,drop_lat,drop_lng,is_demo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)');
-    $insO->execute(['DLV-1001', $shopId, 'عميل تجريبي', '01200000001', 'حي الجامعة، المنصورة', 'طلب تجريبي للعرض', 155, 35, 'new', '4821', 31.0409, 31.3785, 31.032, 31.365]);
+    $insO = $pdo->prepare('INSERT INTO orders (code,shop_id,customer_name,customer_phone,customer_address,details,cod_amount,delivery_fee,status,pickup_code,confirm_code,pickup_lat,pickup_lng,drop_lat,drop_lng,is_demo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)');
+    $insO->execute(['DLV-1001', $shopId, 'عميل تجريبي', '01200000001', 'حي الجامعة، المنصورة', 'طلب تجريبي للعرض', 155, 35, 'new', '444', '444', 31.0409, 31.3785, 31.032, 31.365]);
 }
 
 function jsonOut($data, int $code = 200): void {
@@ -119,7 +126,9 @@ function haversine($lat1, $lng1, $lat2, $lng2): float {
 function cleanOrder(array $o, ?array $u): array {
     foreach (['cod_amount','delivery_fee'] as $k) $o[$k] = (float)$o[$k];
     foreach (['id','shop_id','courier_id','settled','is_demo'] as $k) $o[$k] = $o[$k] === null ? null : (int)$o[$k];
-    if ($u && $u['role'] === 'courier') unset($o['confirm_code']); // كود التأكيد ما يظهرش للمندوب
+    if (empty($o['pickup_code']) && !empty($o['confirm_code'])) $o['pickup_code'] = str_pad(substr(preg_replace('/\D/', '', (string)$o['confirm_code']), -3), 3, '0', STR_PAD_LEFT);
+    if ($u && $u['role'] === 'courier') { unset($o['pickup_code'], $o['confirm_code']); } // كود استلام المحل ما يظهرش للطيّار
+    else unset($o['confirm_code']);
     return $o;
 }
 
@@ -279,17 +288,17 @@ case 'create_order': {
     if ($cust === '' || $phone === '' || $addr === '') jsonOut(['error' => 'اسم العميل ورقمه والعنوان مطلوبين'], 422);
     $st = $pdo->prepare('SELECT * FROM shops WHERE id=?'); $st->execute([$u['id']]); $shop = $st->fetch();
     $code = 'DLV-' . (1000 + (int)$pdo->query('SELECT COUNT(*) c FROM orders')->fetch()['c'] + 1) . '-' . random_int(10, 99);
-    $confirm = (string)random_int(1000, 9999);
+    $pickup = (string)random_int(100, 999); // كود استلام المحل أرقام بس زي 444
     $fee = num($b['delivery_fee'] ?? 0);
     if ($fee <= 0 && $shop && $shop['lat'] !== null && coord($b['drop_lat'] ?? null) !== null) {
         $fee = round(20 + haversine((float)$shop['lat'], (float)$shop['lng'], coord($b['drop_lat']), coord($b['drop_lng'])) * 6);
     }
-    $pdo->prepare('INSERT INTO orders (code,shop_id,customer_name,customer_phone,customer_address,details,cod_amount,delivery_fee,status,confirm_code,pickup_lat,pickup_lng,drop_lat,drop_lng) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-        ->execute([$code, $u['id'], $cust, $phone, $addr, str($b['details'] ?? '', 1000), num($b['cod_amount'] ?? 0), $fee, 'new', $confirm,
+    $pdo->prepare('INSERT INTO orders (code,shop_id,customer_name,customer_phone,customer_address,details,cod_amount,delivery_fee,status,pickup_code,confirm_code,pickup_lat,pickup_lng,drop_lat,drop_lng) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        ->execute([$code, $u['id'], $cust, $phone, $addr, str($b['details'] ?? '', 1000), num($b['cod_amount'] ?? 0), $fee, 'new', $pickup, $pickup,
                    $shop['lat'] ?? null, $shop['lng'] ?? null, coord($b['drop_lat'] ?? null), coord($b['drop_lng'] ?? null)]);
     $oid = (int)$pdo->lastInsertId();
     logEvent($pdo, $oid, 'new_order', 'طلب جديد ' . $code . ' من ' . ($shop['name'] ?? ''));
-    jsonOut(['ok' => true, 'id' => $oid, 'code' => $code, 'confirm_code' => $confirm, 'delivery_fee' => $fee]);
+    jsonOut(['ok' => true, 'id' => $oid, 'code' => $code, 'pickup_code' => $pickup, 'delivery_fee' => $fee]);
 }
 
 case 'order_action': {
@@ -323,12 +332,18 @@ case 'order_action': {
         } else jsonOut(['error' => 'إجراء غير معروف'], 422);
     } else { // courier
         if ((int)$o['courier_id'] !== $u['id']) jsonOut(['error' => 'الطلب مش بتاعك'], 403);
-        if ($act === 'picked') $upd('picked');
-        elseif ($act === 'delivered') {
-            if (!hash_equals((string)$o['confirm_code'], str($b['confirm_code'] ?? '', 8)))
-                jsonOut(['error' => 'كود التأكيد غلط'], 422);
-            $upd('delivered');
-        } else jsonOut(['error' => 'إجراء غير معروف'], 422);
+        if ($act === 'picked') {
+            $digits = preg_replace('/\D/', '', str($b['pickup_code'] ?? '', 8));
+            $given = $digits !== '' ? str_pad(substr($digits, -3), 3, '0', STR_PAD_LEFT) : '';
+            $expected = preg_replace('/\D/', '', (string)($o['pickup_code'] ?? ''));
+            if ($expected === '' && !empty($o['confirm_code']))
+                $expected = str_pad(substr(preg_replace('/\D/', '', (string)$o['confirm_code']), -3), 3, '0', STR_PAD_LEFT);
+            if ($given === '' || !hash_equals($expected, $given))
+                jsonOut(['error' => 'كود استلام المحل غلط'], 422);
+            $upd('picked');
+        }
+        elseif ($act === 'delivered') $upd('delivered'); // التسليم للعميل من غير كود
+        else jsonOut(['error' => 'إجراء غير معروف'], 422);
     }
     jsonOut(['ok' => true]);
 }
