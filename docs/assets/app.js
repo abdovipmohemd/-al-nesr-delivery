@@ -6,8 +6,17 @@ const money = n => Number(n || 0).toLocaleString('ar-EG') + ' ج.م';
 const STATUS = {new:'طلب جديد', accepted:'تم القبول', assigned:'اتعيّن مندوب', picked:'في الطريق', delivered:'تم التوصيل', rejected:'مرفوض'};
 const STEPS = ['new','accepted','assigned','picked','delivered'];
 const STEP_LABEL = {new:'تم الاستلام', accepted:'جاري التحضير', assigned:'المندوب جاي', picked:'في الطريق', delivered:'تم التوصيل'};
-const KEY = 'al-nesr-trial-v1';
+const KEY = 'al-nesr-trial-v2-dakahlia';
 const EAGLE = `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M10 42c11-16 26-25 42-27-5 4-7 9-8 14 3-1 7-1 10 0-7 9-17 15-29 16l5 7-9-4-7 6 1-9c-2 0-4-1-5-3z" fill="#c9a227"/><circle cx="43" cy="24" r="2.6" fill="#0a1628"/></svg>`;
+
+const ICON_PATHS={shield:'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',store:'<path d="M4 7l1-3h14l1 3M4 7h16v3a3 3 0 0 1-6 0 3 3 0 0 1-4 0 3 3 0 0 1-6 0zM5 13v7h14v-7M9 20v-5h6v5"/>',bike:'<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17l3-6h4l2 6M13 11l2-4h3M9 11H6"/>',map:'<path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',bolt:'<path d="M13 2L4 14h6l-1 8 9-12h-6z"/>',cash:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>',box:'<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>',check:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',phone:'<path d="M5 4h4l2 5-3 2a13 13 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2z"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',route:'<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8 19h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h1" stroke-dasharray="3 3"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M16 5a3.5 3.5 0 0 1 0 7M21 20c0-2.5-1.8-4.3-4-4.8"/>'};
+const icon=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[n]||''}</svg>`;
+const ZONES=[{name:'المنصورة',fee:35,lat:31.0409,lng:31.3785},{name:'طلخا',fee:45,lat:31.058,lng:31.360},{name:'أجا',fee:70,lat:30.94,lng:31.29},{name:'بلقاس',fee:85,lat:31.22,lng:31.35},{name:'شربين',fee:85,lat:31.19,lng:31.52},{name:'دكرنس',fee:90,lat:31.08,lng:31.59},{name:'ميت غمر',fee:100,lat:30.716,lng:31.26},{name:'السنبلاوين',fee:80,lat:30.88,lng:31.46}];
+let routeGroup=null,gpsCircle=null,gpsMarker=null,adminTab='orders';
+function custPoint(o,shop){if(o.drop_lat!=null&&o.drop_lng!=null)return{lat:+o.drop_lat,lng:+o.drop_lng};if(!shop||shop.lat==null)return null;let h=0;const s=String(o.code||'')+String(o.customer_address||'');for(const ch of s)h=(h*31+ch.charCodeAt(0))>>>0;return{lat:+shop.lat+(((h%100)/100)-.5)*.05,lng:+shop.lng+((((h>>7)%100)/100)-.5)*.06};}
+function animateMarker(m,to,dur=1100){const from=m.getLatLng(),start=performance.now(),dLat=to[0]-from.lat,dLng=to[1]-from.lng;if(Math.abs(dLat)<1e-7&&Math.abs(dLng)<1e-7)return;const flip=dLng<0?1:-1,tilt=Math.max(-14,Math.min(14,-dLat*900));cancelAnimationFrame(m._anim);const step=t=>{const p=Math.min(1,(t-start)/dur),e=1-Math.pow(1-p,3);m.setLatLng([from.lat+dLat*e,from.lng+dLng*e]);const el=m.getElement()?.querySelector('.moto-wrap');if(el)el.style.transform=`scaleX(${flip}) rotate(${tilt*(1-p*.5)}deg)`;if(p<1)m._anim=requestAnimationFrame(step);};m._anim=requestAnimationFrame(step);}
+function ratingHtml(p){const r=Number(p.rating||0);return r>0?`<span class="rating">★ ${r.toFixed(1)}</span>`:'<span class="rating">★ جديد</span>';}
+function contactBtns(phone){if(!phone)return'';const d=String(phone).replace(/\D/g,'');return `<a class="btn btn-ghost btn-sm" href="tel:${esc(phone)}">${icon('phone')} اتصال</a><a class="btn btn-green btn-sm" target="_blank" rel="noopener" href="https://wa.me/${d.startsWith('20')?d:'2'+d}">واتساب</a>`;}
 
 async function hashPin(pin) {
   const text = 'al-nesr-trial:' + pin;
@@ -22,13 +31,15 @@ function seed() {
   return {
     adminPinHash: null, seq: 1000, nextId: 10,
     shops: [
-      {id:1, name:'مطعم النسر التجريبي', phone:'01000000001', address:'وسط البلد، القاهرة', lat:30.0444, lng:31.2357, pinHash:null, demoPin:'1111', is_demo:true},
-      {id:2, name:'محل تجريبي تاني', phone:'01000000002', address:'مدينة نصر، القاهرة', lat:30.0626, lng:31.3364, pinHash:null, demoPin:'1111', is_demo:true}
+      {id:1, name:'مطعم النسر التجريبي', phone:'01000000001', address:'شارع الجيش، المنصورة', zone:'المنصورة', rating:4.8, lat:31.0409, lng:31.3785, pinHash:null, demoPin:'1111', is_demo:true},
+      {id:2, name:'محل تجريبي — طلخا', phone:'01000000002', address:'شارع البحر، طلخا', zone:'طلخا', rating:4.6, lat:31.058, lng:31.360, pinHash:null, demoPin:'1111', is_demo:true},
+      {id:3, name:'محل تجريبي — ميت غمر', phone:'01000000003', address:'وسط ميت غمر', zone:'ميت غمر', rating:4.7, lat:30.716, lng:31.260, pinHash:null, demoPin:'1111', is_demo:true}
     ],
     couriers: [
-      {id:1, name:'مندوب تجريبي ١', phone:'01000000011', vehicle:'موتوسيكل', lat:30.0500, lng:31.2400, online:true, lastSeen:'دلوقتي', pinHash:null, demoPin:'2222', is_demo:true},
-      {id:2, name:'مندوب تجريبي ٢', phone:'01000000012', vehicle:'موتوسيكل', lat:30.0700, lng:31.3200, online:true, lastSeen:'دلوقتي', pinHash:null, demoPin:'2222', is_demo:true},
-      {id:3, name:'مندوب تجريبي ٣', phone:'01000000013', vehicle:'عجلة', lat:30.0300, lng:31.2100, online:false, lastSeen:'من شوية', pinHash:null, demoPin:'2222', is_demo:true}
+      {id:1, name:'مندوب المنصورة', phone:'01000000011', vehicle:'موتوسيكل', zone:'المنصورة', rating:4.9, lat:31.045, lng:31.385, online:true, lastSeen:'دلوقتي', pinHash:null, demoPin:'2222', is_demo:true},
+      {id:2, name:'مندوب طلخا', phone:'01000000012', vehicle:'موتوسيكل', zone:'طلخا', rating:4.7, lat:31.055, lng:31.365, online:true, lastSeen:'دلوقتي', pinHash:null, demoPin:'2222', is_demo:true},
+      {id:3, name:'مندوب أجا', phone:'01000000013', vehicle:'موتوسيكل', zone:'أجا', rating:4.5, lat:30.94, lng:31.29, online:true, lastSeen:'دلوقتي', pinHash:null, demoPin:'2222', is_demo:true},
+      {id:4, name:'مندوب شربين', phone:'01000000014', vehicle:'عجلة', zone:'شربين', rating:0, lat:31.19, lng:31.52, online:false, lastSeen:'من شوية', pinHash:null, demoPin:'2222', is_demo:true}
     ],
     orders: []
   };
@@ -72,16 +83,18 @@ function visibleOrders() {
   if (me.role === 'courier') list = list.filter(o => o.courier_id === me.id);
   return list;
 }
-function topbar() {
-  const roleName = {admin:'الأدمن', shop:'محل', courier:'مندوب'}[me?.role] || '';
+function topbar(){
+  const roleName={admin:'الأدمن',shop:'محل',courier:'مندوب'}[me?.role]||'';
   return `<header class="topbar"><div class="topbar-in">
     <div class="logo">${EAGLE}</div>
-    <div><div class="brand-name">النسر للتوصيل</div><div class="brand-sub">Al-Nesr Delivery</div></div>
+    <div><div class="brand-name">النسر للتوصيل</div><div class="brand-sub">Al-Nesr · Dakahlia</div></div>
     <div class="spacer"></div>
-    ${me ? `<div class="user-chip"><span class="who">${esc(me.name)}</span><span class="role-tag">${roleName}</span>
-      <button class="btn-logout" onclick="logout()">تسجيل خروج</button></div>` : ''}
+    ${me?`<div class="user-chip"><span class="user-ava">${esc((me.name||'ن').trim()[0])}</span><span class="who">${esc(me.name)}</span><span class="role-tag">${roleName}</span>
+      <button class="btn-logout" onclick="logout()">تسجيل خروج</button></div>`
+    :`<nav class="top-nav"><a href="#how">إزاي بيشتغل</a><a href="#features">المميزات</a><a class="cta" href="#login">دخول النظام</a></nav>`}
   </div></header>`;
 }
+
 window.logout = () => {
   stopGps(); clearInterval(simulateTimer);
   me = null; sessionStorage.removeItem(KEY + '-me');
@@ -94,55 +107,75 @@ function renderLanding() {
   const shopOpts = db.shops.map(s => `<option value="${s.id}">${esc(s.name)}${s.is_demo?' (تجريبي)':''}</option>`).join('');
   const courierOpts = db.couriers.map(c => `<option value="${c.id}">${esc(c.name)}${c.is_demo?' (تجريبي)':''}</option>`).join('');
   $('#app').innerHTML = topbar() + `
-  <section class="hero"><div class="hero-in">
+  <section class="hero"><div class="hero-eagle">${EAGLE}</div><div class="hero-in">
     <div>
-      <h1>توصيل سريع ومتابعة لحظية<br>من المحل لحد باب العميل <span class="gold">بقوة النسر</span></h1>
-      <p class="lead">المحل يبعت الطلب، الإدارة تقبل وتعيّن أقرب مندوب، والمندوب بيتحرك على الخريطة لحظة بلحظة لحد التسليم بكود تأكيد.</p>
-      <div class="hero-points">
-        <div class="point"><b>طلب يوصل فورًا</b><span>من صفحة المحل لغرفة العمليات في ثواني</span></div>
-        <div class="point"><b>تتبع GPS حي</b><span>كل مندوب على الخريطة طول ما هو شغال</span></div>
-        <div class="point"><b>تعيين الأقرب</b><span>النظام يختار أقرب مندوب متاح تلقائيًا</span></div>
-        <div class="point"><b>تسوية كاش واضحة</b><span>تحصيل كل مندوب ومحل بالأرقام والتقارير</span></div>
+      <span class="eyebrow"><span class="dot-live"></span> توصيل داخل الدقهلية — المنصورة وكل مراكزها</span>
+      <h1>طلبك بيتحرك قدام عينك<br>من المحل لحد باب العميل <span class="gold">بقوة النسر</span></h1>
+      <p class="lead">المحل يبعت الطلب، الإدارة تقبل وتعيّن أقرب مندوب، والمندوب 🏍️ بيتحرك على خريطة حية لحظة بلحظة لحد التسليم بكود تأكيد — في المنصورة وطلخا وميت غمر وأجا وبلقاس وشربين ودكرنس.</p>
+      <div class="hero-cta"><a class="btn btn-gold" href="#login">دخول النظام</a><a class="btn btn-ghost" href="#how" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.25)">إزاي بيشتغل؟</a></div>
+      <div class="hero-stats">
+        <div class="hstat">${icon('bolt')}<b>طلب فوري</b><span>من المحل لغرفة العمليات في ثواني</span></div>
+        <div class="hstat">${icon('map')}<b>GPS حي</b><span>كل مندوب على الخريطة وهو شغال</span></div>
+        <div class="hstat">${icon('route')}<b>أقرب مندوب</b><span>تعيين تلقائي حسب المسافة</span></div>
+        <div class="hstat">${icon('cash')}<b>تسوية كاش</b><span>تحصيل واضح لكل مندوب ومحل</span></div>
       </div>
-      <p class="lead" style="font-size:14px;margin-top:18px">للتجربة على جهاز واحد: افتح الصفحة في تبويبات مختلفة، كل تبويب بدور مختلف، والبيانات هتتزامن بينهم.</p>
+      <div class="route-visual"><div class="rv-head">${icon('route')} رحلة الطلب دلوقتي <span class="live"><span class="dot-live" style="width:8px;height:8px;border-radius:50%;background:#3ddc84;display:inline-block"></span> تتبع حي</span></div>
+        <div class="route-line">
+          <div class="rv-node"><div class="bubble">🏪</div><b>المحل</b><span>المنصورة</span></div>
+          <div class="rv-track"><span class="moto">🏍️</span></div>
+          <div class="rv-node"><div class="bubble">🦅</div><b>المندوب</b><span>في الطريق</span></div>
+          <div class="rv-track"></div>
+          <div class="rv-node"><div class="bubble">🏠</div><b>العميل</b><span>كود تأكيد</span></div>
+        </div></div>
+      <p class="lead" style="font-size:14px">للتجربة على جهاز واحد: افتح الصفحة في تبويبات مختلفة، كل تبويب بدور مختلف، والبيانات هتتزامن بينهم.</p>
     </div>
-    <div class="login-card">
+    <div class="login-card" id="login">
+      <div class="login-badge">${EAGLE}</div>
       ${needsSetup ? `
-      <h2>إعداد أول مرة</h2>
-      <p class="hint">اختار الرقم السري للأدمن بنفسك. في النسخة التجريبية الرقم بيتخزن مشفرًا على الجهاز ده بس.</p>
+      <h2>إعداد أول مرة</h2><p class="hint">اختار الرقم السري للأدمن بنفسك. في النسخة التجريبية الرقم بيتخزن مشفرًا على الجهاز ده بس.</p>
       <form onsubmit="doSetup(event)" autocomplete="off">
-        <div class="field"><label>رقم الأدمن السري (6 خانات على الأقل)</label>
-          <input id="setup-pin" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" value="" required minlength="6"></div>
-        <div class="field"><label>اكتبه تاني للتأكيد</label>
-          <input id="setup-pin2" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" value="" required minlength="6"></div>
+        <div class="field"><label>رقم الأدمن السري (6 خانات على الأقل)</label><input id="setup-pin" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" value="" required minlength="6" placeholder="••••••"></div>
+        <div class="field"><label>اكتبه تاني للتأكيد</label><input id="setup-pin2" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" value="" required minlength="6" placeholder="••••••"></div>
         <button class="btn btn-gold btn-block" type="submit">حفظ والدخول كأدمن</button>
       </form>` : `
-      <h2>تسجيل الدخول</h2>
-      <p class="hint">اختار نوع الحساب وادخل الرقم السري</p>
+      <h2>أهلًا بيك في النسر</h2><p class="hint">اختار نوع الحساب وادخل الرقم السري</p>
       <div class="role-tabs">
-        ${[['admin','الأدمن'],['shop','محل'],['courier','مندوب']].map(([r,l]) =>
-          `<button type="button" class="${loginRole===r?'on':''}" onclick="setRole('${r}')">${l}</button>`).join('')}
+        ${[['admin','الأدمن','shield'],['shop','محل','store'],['courier','مندوب','bike']].map(([r,l,ic])=>`<button type="button" class="${loginRole===r?'on':''}" onclick="setRole('${r}')">${icon(ic)}${l}</button>`).join('')}
       </div>
       <form onsubmit="doLogin(event)" autocomplete="off">
         ${loginRole==='shop' ? `<div class="field"><label>المحل</label><select id="login-id">${shopOpts}</select></div>` : ''}
         ${loginRole==='courier' ? `<div class="field"><label>المندوب</label><select id="login-id">${courierOpts}</select></div>` : ''}
-        <div class="field"><label>الرقم السري</label>
-          <input id="login-pin" class="pin-input" type="password" inputmode="numeric" autocomplete="off" value="" required></div>
-        <button class="btn btn-gold btn-block" type="submit">دخول</button>
+        <div class="field"><label>الرقم السري</label><input id="login-pin" class="pin-input" type="password" inputmode="numeric" autocomplete="off" value="" required placeholder="••••"></div>
+        <button class="btn btn-gold btn-block" type="submit">دخول النظام</button>
       </form>
       <div class="demo-note">أرقام تجريبية: المحل <b>1111</b> — المندوب <b>2222</b>. رقم الأدمن هو اللي اخترته في الإعداد.</div>`}
+      <div class="secure-note">${icon('lock')} دخول آمن برقم سري مشفر — كل حساب بصلاحياته بس</div>
     </div>
   </div></section>
-  <section class="features">
-    <h2>منظومة تشغيل كاملة لشركة التوصيل</h2>
+  <section class="section" id="how"><span class="kicker">إزاي بيشتغل</span><h2>من الطلب للتسليم في 3 خطوات</h2>
     <p class="sub">ثلاث بوابات مربوطة ببعض: المحل، غرفة العمليات، والمندوب — من غير مكالمات ولا لخبطة.</p>
+    <div class="steps">
+      <div class="step"><span class="num">01</span><div class="s-ic">${icon('store')}</div><b>المحل يبعت الطلب</b><p>بيانات العميل والعنوان والتحصيل، والطلب يوصل للإدارة فورًا بتنبيه.</p></div>
+      <div class="step"><span class="num">02</span><div class="s-ic">${icon('shield')}</div><b>الإدارة تعيّن الأقرب</b><p>قبول فوري وتعيين يدوي أو تلقائي لأقرب مندوب متاح على الخريطة الحية.</p></div>
+      <div class="step"><span class="num">03</span><div class="s-ic">${icon('bike')}</div><b>المندوب يسلّم بكود</b><p>GPS شغال طول الطريق، والتسليم ما يتمش غير بكود تأكيد العميل.</p></div>
+    </div></section>
+  <section class="section" id="features"><span class="kicker">المميزات</span><h2>كل اللي شركة التوصيل محتاجاه</h2>
+    <p class="sub">تشغيل يومي كامل من مكان واحد، بأرقام واضحة ومتابعة لحظية.</p>
     <div class="feat-grid">
-      <div class="feat"><div class="num">1</div><b>بوابة المحل</b><p>إرسال الطلب ببيانات العميل والتحصيل، ومتابعة حالته والمندوب المسؤول وكود التسليم.</p></div>
-      <div class="feat"><div class="num">2</div><b>غرفة العمليات</b><p>قبول فوري، تعيين يدوي أو تلقائي للأقرب، خريطة حية، تقارير وتسوية كاش.</p></div>
-      <div class="feat"><div class="num">3</div><b>بوابة المندوب</b><p>GPS بيشتغل تلقائيًا، طلباته مرتبة، تأكيد الاستلام والتسليم بكود العميل.</p></div>
-    </div>
-  </section>
-  <footer class="footer">النسر للتوصيل — سرعة ودقة ومتابعة لحظية</footer>`;
+      <div class="feat"><div class="s-ic">${icon('map')}</div><b>خريطة حية للمناديب</b><p>كل مندوب 🏍️ بيتحرك على الخريطة، وحالته وآخر ظهوره باينين للإدارة.</p></div>
+      <div class="feat"><div class="s-ic">${icon('users')}</div><b>قوائم مناديب ومحلات</b><p>كروت لكل مندوب ومحل: الحالة، التقييم، الطلبات، الأرباح، واتصال وواتساب.</p></div>
+      <div class="feat"><div class="s-ic">${icon('cash')}</div><b>تسوية كاش وتقارير</b><p>كاش كل مندوب ورسوم التوصيل محسوبة، وتقرير CSV جاهز للتنزيل.</p></div>
+      <div class="feat"><div class="s-ic">${icon('check')}</div><b>كود تأكيد التسليم</b><p>العميل يستلم كود، والمندوب ما يقفلش الطلب غير بيه.</p></div>
+      <div class="feat"><div class="s-ic">${icon('clock')}</div><b>تنبيهات فورية</b><p>صوت وتنبيه مع كل طلب جديد عشان مفيش طلب يضيع.</p></div>
+      <div class="feat"><div class="s-ic">${icon('chart')}</div><b>لوحة أرقام حية</b><p>طلبات النهاردة والشغالة والمناديب المتاحين والرسوم المحققة.</p></div>
+    </div></section>
+  <section class="section" style="padding-top:0"><span class="kicker">مناطق التغطية</span><h2>بنوصل داخل الدقهلية</h2>
+    <p class="sub">رسوم توصيل واضحة حسب المنطقة، من المنصورة لآخر مركز في المحافظة.</p>
+    <div class="zones">${ZONES.map(z=>`<div class="zone"><b>${z.name}</b><span>توصيل داخل الدقهلية</span><div class="fee">${money(z.fee)}</div></div>`).join('')}</div></section>
+  <footer class="footer"><div class="footer-in"><div class="logo">${EAGLE}</div>
+    <div><div class="brand-name">النسر للتوصيل</div><div>توصيل داخل الدقهلية — سرعة ودقة ومتابعة لحظية</div></div>
+    <div style="flex:1"></div><a href="#login" style="color:var(--gold2);font-weight:800">دخول النظام</a></div></footer>`;
+
 }
 window.setRole = r => { loginRole = r; renderLanding(); };
 window.doSetup = async e => {
@@ -210,8 +243,7 @@ function orderCard(o) {
       <span class="badge b-${o.status}">${STATUS[o.status] || o.status}</span>
       ${o.is_demo ? '<span class="badge b-demo">تجريبي</span>' : ''}
       <div class="spacer"></div>
-      <span class="money">${money(o.cod_amount)}</span>
-      <span class="muted small">رسوم ${money(o.delivery_fee)}</span>
+      <span class="order-amount"><span class="money">${money(o.cod_amount)}</span><span class="fee">تحصيل · رسوم ${money(o.delivery_fee)}</span></span>
     </div>
     ${timeline(o.status)}
     <div class="kv">
@@ -223,7 +255,7 @@ function orderCard(o) {
     </div>
     ${me.role !== 'courier' && o.confirm_code && o.status !== 'delivered' ? `
       <div class="confirm-box"><span class="small muted">كود تأكيد التسليم<br>(يوصله للعميل)</span><span class="code">${esc(o.confirm_code)}</span></div>` : ''}
-    <div class="actions" style="margin-top:14px">${actions}${me.role !== 'shop' ? wa : ''}</div>
+    <div class="actions" style="margin-top:14px">${actions}${me.role==='courier'?`<a class="btn btn-gold btn-sm" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(o.customer_address+', الدقهلية')}">🧭 اتجاهات للعميل</a>`:''}${me.role !== 'shop' ? wa : ''}</div>
   </article>`;
 }
 window.orderAct = (id, act) => {
@@ -262,34 +294,24 @@ window.createOrder = e => {
     customer_name: $('#o-cust').value.trim(), customer_phone: $('#o-phone').value.trim(),
     customer_address: $('#o-addr').value.trim(), details: $('#o-details').value.trim(),
     cod_amount: Number($('#o-cod').value) || 0,
-    delivery_fee: feeInput > 0 ? feeInput : 35,
+    delivery_fee: feeInput > 0 ? feeInput : (ZONES.find(z=>z.name===shopById(me.id)?.zone)?.fee || 35),
     confirm_code: String(Math.floor(1000 + Math.random() * 9000)),
-    status: 'new', settled: false, is_demo: !!shopById(me.id)?.is_demo,
+    drop_lat: null, drop_lng: null, status: 'new', settled: false, is_demo: !!shopById(me.id)?.is_demo,
     created_at: new Date().toISOString()
   };
-  db.orders.push(o); save();
+  const cp=custPoint(o, shopById(me.id)); if(cp){o.drop_lat=cp.lat;o.drop_lng=cp.lng;} db.orders.push(o); save();
   toast('اتبعت الطلب ' + o.code + ' — كود التأكيد ' + o.confirm_code);
   e.target.reset(); refresh();
 };
 
 /* ---------- Admin bits ---------- */
-function statsHtml() {
-  const today = new Date().toDateString();
-  const s = {
-    new_orders: db.orders.filter(o => o.status === 'new').length,
-    today_orders: db.orders.filter(o => new Date(o.created_at).toDateString() === today).length,
-    active_orders: db.orders.filter(o => ['accepted','assigned','picked'].includes(o.status)).length,
-    online_couriers: db.couriers.filter(c => c.online).length,
-    fees_total: db.orders.filter(o => o.status === 'delivered').reduce((a,o) => a + o.delivery_fee, 0)
-  };
-  return `<div class="stats">
-    <div class="stat hot"><div class="v">${s.new_orders}</div><div class="k">طلبات جديدة مستنية قبول</div></div>
-    <div class="stat"><div class="v">${s.today_orders}</div><div class="k">طلبات النهاردة</div></div>
-    <div class="stat"><div class="v">${s.active_orders}</div><div class="k">طلبات شغالة دلوقتي</div></div>
-    <div class="stat"><div class="v">${s.online_couriers}</div><div class="k">مندوب متاح الآن</div></div>
-    <div class="stat"><div class="v">${money(s.fees_total)}</div><div class="k">رسوم توصيل محققة</div></div>
-  </div>`;
+function statsHtml(){
+  const today=new Date().toDateString();
+  const s={new_orders:db.orders.filter(o=>o.status==='new').length,today_orders:db.orders.filter(o=>new Date(o.created_at).toDateString()===today).length,active_orders:db.orders.filter(o=>['accepted','assigned','picked'].includes(o.status)).length,online_couriers:db.couriers.filter(c=>c.online).length,fees_total:db.orders.filter(o=>o.status==='delivered').reduce((a,o)=>a+o.delivery_fee,0)};
+  const items=[['bolt',s.new_orders,'طلبات جديدة مستنية قبول',1],['box',s.today_orders,'طلبات النهاردة',0],['route',s.active_orders,'طلبات شغالة دلوقتي',0],['bike',s.online_couriers,'مندوب متاح الآن',0],['cash',money(s.fees_total),'رسوم توصيل محققة',0]];
+  return `<div class="stats">${items.map(([ic,v,k,hot])=>`<div class="stat ${hot?'hot':''}"><div class="kpi-ic">${icon(ic)}</div><div class="v">${v}</div><div class="k">${k}</div></div>`).join('')}</div>`;
 }
+
 function settlementHtml() {
   const rows = db.couriers.map(c => {
     const done = db.orders.filter(o => o.courier_id === c.id && o.status === 'delivered');
@@ -299,7 +321,7 @@ function settlementHtml() {
       <td>${done.length}</td><td class="money">${money(cash)}</td><td class="money">${money(fees)}</td>
       <td>${cash > 0 ? `<button class="btn btn-navy btn-sm" onclick="settle(${c.id})">تسوية الكاش</button>` : '<span class="muted small">متسوي</span>'}</td></tr>`;
   }).join('');
-  return `<div class="card"><div class="card-head"><h3>تسوية كاش المناديب</h3><div class="spacer"></div>
+  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('cash')}</span><h3>تسوية كاش المناديب</h3><div class="spacer"></div>
     <button class="btn btn-ghost btn-sm" onclick="downloadCsv()">تنزيل تقرير CSV</button></div>
     <div class="table-scroll"><table><thead><tr><th>المندوب</th><th>طلبات مسلمة</th><th>كاش مستحق</th><th>رسوم توصيل</th><th></th></tr></thead>
     <tbody>${rows}</tbody></table></div></div>`;
@@ -330,13 +352,31 @@ window.addPerson = async (e, kind) => {
 };
 window.toggleSimulate = on => {
   clearInterval(simulateTimer);
-  if (on) simulateTimer = setInterval(() => {
-    db.couriers.filter(c => c.is_demo && c.online).forEach(c => {
-      c.lat += (Math.random()-.5) * .004; c.lng += (Math.random()-.5) * .004; c.lastSeen = 'دلوقتي';
+  if (!on) return;
+  const targets={};
+  simulateTimer = setInterval(() => {
+    db.couriers.filter(c=>c.is_demo&&c.online).forEach(c=>{
+      const active=db.orders.find(o=>o.courier_id===c.id&&['assigned','picked'].includes(o.status));
+      let target;
+      if(active){const sh=shopById(active.shop_id);target=active.status==='picked'?custPoint(active,sh):sh;}
+      else{
+        if(!targets[c.id]||Math.hypot(targets[c.id].lat-c.lat,targets[c.id].lng-c.lng)<.004){
+          const z=ZONES[Math.floor(Math.random()*4)]; // المنصورة وطلخا وأجا وبلقاس
+          targets[c.id]={lat:z.lat+(Math.random()-.5)*.03,lng:z.lng+(Math.random()-.5)*.03};
+        }
+        target=targets[c.id];
+      }
+      if(!target)return;
+      const dLat=target.lat-c.lat,dLng=target.lng-c.lng,dist=Math.hypot(dLat,dLng);
+      if(dist<.0004)return;
+      const step=Math.min(dist,.0011);
+      c.lat+=dLat/dist*step;c.lng+=dLng/dist*step;c.lastSeen='دلوقتي';
     });
-    save(); refresh();
-  }, 3000);
+    save(); updateMarkers(true);
+    const cz=$('#couriers-zone'); if(cz&&Math.random()<.2)cz.innerHTML=couriersHtml();
+  },150);
 };
+
 window.resetTrial = () => {
   if (!confirm('هتمسح كل بيانات التجربة من الجهاز ده وتبدأ من الأول. متأكد؟')) return;
   localStorage.removeItem(KEY); sessionStorage.removeItem(KEY + '-me');
@@ -344,7 +384,7 @@ window.resetTrial = () => {
   toast('اتصفّرت التجربة');
 };
 function adminFormsHtml() {
-  return `<div class="card"><div class="card-head"><h3>إضافة محل أو مندوب</h3></div><div class="card-body">
+  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('users')}</span><h3>إضافة محل أو مندوب</h3></div><div class="card-body">
     <form onsubmit="addPerson(event,'shop')">
       <div class="form-grid">
         <div class="field"><label>اسم المحل / المطعم</label><input id="ns-name" required></div>
@@ -374,7 +414,7 @@ function adminFormsHtml() {
   </div></div>`;
 }
 function shopFormHtml() {
-  return `<div class="card"><div class="card-head"><h3>طلب توصيل جديد</h3></div><div class="card-body">
+  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('bolt')}</span><h3>طلب توصيل جديد</h3></div><div class="card-body">
     <form onsubmit="createOrder(event)">
       <div class="form-grid">
         <div class="field"><label>اسم العميل</label><input id="o-cust" required></div>
@@ -388,58 +428,169 @@ function shopFormHtml() {
       <p class="muted small" style="margin:10px 0 0">الطلب هيوصل لغرفة العمليات فورًا، وهيظهر لك المندوب المسؤول وكود تأكيد التسليم.</p>
     </form></div></div>`;
 }
-function couriersHtml() {
-  return db.couriers.map(c => `<div class="courier-row">
-    <div class="avatar">${esc(c.name.trim()[0] || 'م')}</div>
-    <div class="grow"><div class="nm">${esc(c.name)} ${c.is_demo?'<span class="badge b-demo">تجريبي</span>':''}</div>
-      <div class="muted small">${esc(c.vehicle || '')} — ${esc(c.phone || '')}${c.lastSeen ? ' — آخر ظهور ' + esc(c.lastSeen) : ''}</div></div>
-    <span class="presence ${c.online?'on':'off'}"><span class="dot ${c.online?'dot-on':'dot-off'}"></span>${c.online?'متاح':'غير متاح'}</span>
-  </div>`).join('') || '<div class="empty">مفيش مناديب لسه</div>';
-}
 
-/* ---------- Dashboard ---------- */
-function renderDashboard() {
-  const titles = {admin:['غرفة العمليات','الطلبات والمناديب والخريطة الحية في مكان واحد'],
-                  shop:['بوابة المحل','ابعت طلباتك وتابع المندوب لحد التسليم'],
-                  courier:['بوابة المندوب','طلباتك المسندة وموقعك الحي على الخريطة']};
-  const [t, sub] = titles[me.role];
-  $('#app').innerHTML = topbar() + `<main class="wrap">
+function courierStats(c){const list=db.orders.filter(o=>o.courier_id===c.id);const done=list.filter(o=>o.status==='delivered');
+  return{total:list.length,done:done.length,active:list.filter(o=>['assigned','picked'].includes(o.status)).length,
+  earn:done.reduce((a,o)=>a+Number(o.delivery_fee||0),0),cash:done.filter(o=>!o.settled).reduce((a,o)=>a+Number(o.cod_amount||0),0)};}
+function shopStats(sh){const list=db.orders.filter(o=>o.shop_id===sh.id);const done=list.filter(o=>o.status==='delivered');
+  return{total:list.length,done:done.length,cod:done.reduce((a,o)=>a+Number(o.cod_amount||0),0),fees:done.reduce((a,o)=>a+Number(o.delivery_fee||0),0)};}
+function couriersHtml(){
+  return db.couriers.map(c=>{const on=c.online;const st=courierStats(c);return `<div class="courier-row">
+    <div class="avatar ${on?'online':''}">🏍️<span class="ava-dot"></span></div>
+    <div class="grow"><div class="nm">${esc(c.name)} ${c.is_demo?'<span class="badge b-demo">تجريبي</span>':''}</div>
+      <div class="muted small">${esc(c.vehicle||'موتوسيكل')}${c.zone?' — '+esc(c.zone):''} · ${st.active} طلب شغال · آخر ظهور ${esc(c.lastSeen||'—')}</div></div>
+    ${ratingHtml(c)}<span class="presence ${on?'on':'off'}">${on?'● متاح':'○ غير متاح'}</span></div>`;}).join('')
+    ||`<div class="empty"><div class="e-ic">${icon('bike')}</div><b>مفيش مناديب لسه</b>ضيف أول مندوب من قائمة المناديب</div>`;
+}
+function couriersListHtml(){
+  const list=db.couriers;
+  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('bike')}</span><h3>قائمة المناديب (${list.length})</h3><div class="spacer"></div>
+    <a class="btn btn-gold btn-sm" href="#add-people">+ إضافة مندوب</a></div><div class="card-body">
+    ${list.length?`<div class="people-grid">${list.map(c=>{const on=c.online;const st=courierStats(c);return `<article class="person-card">
+      <div class="person-top"><div class="avatar ${on?'online':''}" style="width:56px;height:56px;flex-basis:56px;font-size:27px">🏍️<span class="ava-dot"></span></div>
+        <div style="flex:1;min-width:0"><div class="nm">${esc(c.name)} ${c.is_demo?'<span class="badge b-demo">تجريبي</span>':''}</div>
+        <div class="meta">${esc(c.vehicle||'موتوسيكل')}${c.zone?' — '+esc(c.zone):''} · ${esc(c.phone||'بدون رقم')}</div></div>
+        <span class="presence ${on?'on':'off'}">${on?'● متاح':'○ غير متاح'}</span></div>
+      <div class="person-stats">
+        <div class="pstat"><div class="v">${st.done}</div><div class="k">طلب مسلّم</div></div>
+        <div class="pstat"><div class="v">${money(st.earn)}</div><div class="k">أرباح الرسوم</div></div>
+        <div class="pstat"><div class="v">${money(st.cash)}</div><div class="k">كاش معاه</div></div>
+      </div>
+      <div class="actions">${ratingHtml(c)}<span class="muted small">آخر ظهور: ${esc(c.lastSeen||'—')}</span><div style="flex:1"></div>
+        ${contactBtns(c.phone)}<button class="btn btn-navy btn-sm" onclick="openEdit('courier',${c.id})">تعديل</button></div>
+    </article>`;}).join('')}</div>`:`<div class="empty"><div class="e-ic">${icon('bike')}</div><b>مفيش مناديب لسه</b>ضيف أول مندوب وهيظهر هنا على طول</div>`}
+    </div></div>`;
+}
+function shopsListHtml(){
+  const list=db.shops;
+  return `<div class="card"><div class="card-head"><span class="h-ic">${icon('store')}</span><h3>قائمة المحلات (${list.length})</h3><div class="spacer"></div>
+    <a class="btn btn-gold btn-sm" href="#add-people">+ إضافة محل</a></div><div class="card-body">
+    ${list.length?`<div class="people-grid">${list.map(sh=>{const st=shopStats(sh);return `<article class="person-card">
+      <div class="person-top"><div class="shop-ava">🏪</div>
+        <div style="flex:1;min-width:0"><div class="nm">${esc(sh.name)} ${sh.is_demo?'<span class="badge b-demo">تجريبي</span>':''}</div>
+        <div class="meta">${esc(sh.address||'الدقهلية')}${sh.zone?' — '+esc(sh.zone):''} · ${esc(sh.phone||'بدون رقم')}</div></div>
+        ${ratingHtml(sh)}</div>
+      <div class="person-stats">
+        <div class="pstat"><div class="v">${st.total}</div><div class="k">إجمالي الطلبات</div></div>
+        <div class="pstat"><div class="v">${st.done}</div><div class="k">طلب مسلّم</div></div>
+        <div class="pstat"><div class="v">${money(st.cod)}</div><div class="k">تحصيل مسلّم</div></div>
+      </div>
+      <div class="actions"><span class="muted small">رسوم توصيل: ${money(st.fees)}</span><div style="flex:1"></div>
+        ${contactBtns(sh.phone)}<button class="btn btn-navy btn-sm" onclick="openEdit('shop',${sh.id})">تعديل</button></div>
+    </article>`;}).join('')}</div>`:`<div class="empty"><div class="e-ic">${icon('store')}</div><b>مفيش محلات لسه</b>ضيف أول محل وهيظهر هنا على طول</div>`}
+    </div></div>`;
+}
+function courierHeroHtml(){
+  const mine=db.orders.filter(o=>o.courier_id===me.id);
+  const done=mine.filter(o=>o.status==='delivered');
+  const earn=done.reduce((a,o)=>a+Number(o.delivery_fee||0),0);
+  const cash=done.filter(o=>!o.settled).reduce((a,o)=>a+Number(o.cod_amount||0),0);
+  const active=mine.find(o=>['assigned','picked'].includes(o.status));
+  const meC=db.couriers.find(c=>c.id===me.id);
+  const on=meC?meC.online:true;
+  return `<div class="courier-hero"><div class="ch-top">
+    <div class="big-moto">🏍️</div>
+    <div><h3>أهلًا، ${esc(me.name)}</h3><div class="ch-sub">${active?`عندك طلب شغال: ${esc(active.code)} — ${STATUS[active.status]}`:'مفيش طلب شغال دلوقتي، خليك متاح والطلبات هتوصلك'} · الدقهلية</div></div>
+    <label class="big-toggle">${on?'متاح للطلبات':'غير متاح'}<input type="checkbox" id="online-toggle" ${on?'checked':''} onchange="toggleOnline(this.checked)"><span class="track"></span></label>
+    </div>
+    <div class="earn-grid">
+      <div class="earn"><div class="v">${done.length}</div><div class="k">طلب سلّمته</div></div>
+      <div class="earn"><div class="v">${money(earn)}</div><div class="k">أرباحك من الرسوم</div></div>
+      <div class="earn"><div class="v">${money(cash)}</div><div class="k">كاش محتاج تسوية</div></div>
+    </div></div>`;
+}
+window.openEdit=(kind,id)=>{
+  const p=(kind==='shop'?db.shops:db.couriers).find(x=>x.id===id); if(!p)return;
+  $('#edit-zone').innerHTML=`<div class="modal-back" onclick="if(event.target===this)closeEdit()"><div class="modal">
+    <h3>${kind==='shop'?'🏪 تعديل محل':'🏍️ تعديل مندوب'}</h3>
+    <form onsubmit="saveEdit(event,'${kind}',${id})">
+      <div class="field"><label>الاسم</label><input id="e-name" value="${esc(p.name)}" required></div>
+      <div class="field"><label>رقم الهاتف</label><input id="e-phone" value="${esc(p.phone||'')}"></div>
+      ${kind==='shop'?`<div class="field"><label>العنوان</label><input id="e-extra" value="${esc(p.address||'')}"></div>`
+                      :`<div class="field"><label>المركبة</label><input id="e-extra" value="${esc(p.vehicle||'موتوسيكل')}"></div>`}
+      <div class="field"><label>المنطقة داخل الدقهلية</label><select id="e-zone">${ZONES.map(z=>`<option ${p.zone===z.name?'selected':''}>${z.name}</option>`).join('')}</select></div>
+      <div class="field"><label>التقييم (0 لحد 5 — سيبه 0 لو لسه جديد)</label><input id="e-rating" type="number" min="0" max="5" step="0.1" value="${Number(p.rating||0)}"></div>
+      <div class="field"><label>رقم سري جديد (اختياري)</label><input id="e-pin" inputmode="numeric" placeholder="سيبه فاضي لو مش هتغيّره"></div>
+      <div class="actions"><button class="btn btn-gold" type="submit" style="flex:1">حفظ التعديل</button>
+      <button class="btn btn-ghost" type="button" onclick="closeEdit()">إلغاء</button></div>
+    </form></div></div>`;
+};
+window.closeEdit=()=>{const z=$('#edit-zone');if(z)z.innerHTML='';};
+
+window.saveEdit=async(e,kind,id)=>{e.preventDefault();
+  const p=(kind==='shop'?db.shops:db.couriers).find(x=>x.id===id);if(!p)return;
+  p.name=$('#e-name').value.trim();p.phone=$('#e-phone').value.trim();p.zone=$('#e-zone').value;
+  p.rating=Math.max(0,Math.min(5,Number($('#e-rating').value)||0));
+  if(kind==='shop')p.address=$('#e-extra').value.trim();else p.vehicle=$('#e-extra').value.trim();
+  const pin=$('#e-pin').value.trim(); if(pin){p.pinHash=await hashPin(pin);p.demoPin=null;}
+  save();closeEdit();toast('اتحفظ التعديل');refresh();};
+
+
+function renderDashboard(){
+  const titles={admin:['غرفة العمليات','الطلبات والمناديب والمحلات والخريطة الحية — توصيل داخل الدقهلية'],shop:['بوابة المحل','ابعت طلباتك وتابع المندوب لحد التسليم'],courier:['بوابة المندوب','طلباتك وأرباحك وموقعك الحي على الخريطة']};
+  const [t,sub]=titles[me.role];
+  const nav=[['orders','الطلبات','box'],['couriers','المناديب','bike'],['shops','المحلات','store'],['map','الخريطة الحية','map']];
+  $('#app').innerHTML=topbar()+`<div class="dash">
+    <aside class="sidebar">
+      <div class="side-user"><div class="avatar ${me.role==='courier'?'online':''}">${me.role==='courier'?'🏍️':me.role==='shop'?'🏪':'🦅'}<span class="ava-dot"></span></div>
+        <b>${esc(me.name)}</b><span>${{admin:'مدير العمليات',shop:'حساب محل',courier:'مندوب توصيل'}[me.role]} — الدقهلية</span></div>
+      ${me.role==='admin'?nav.map(([k,l,ic])=>`<a href="#" class="side-link ${adminTab===k?'on':''}" onclick="setAdminTab('${k}');return false">${icon(ic)}${l}</a>`).join(''):
+        `<a href="#orders-card" class="side-link on">${icon('box')}طلباتي</a><a href="#map-card" class="side-link">${icon('map')}الخريطة الحية</a><a href="#couriers-card" class="side-link">${icon('bike')}المناديب</a>`}
+    </aside>
+    <main class="wrap">
     <div class="page-head"><div><h2>${t}</h2><div class="sub">${sub}</div></div>
-      <div class="spacer" style="flex:1"></div>
+      <div style="flex:1"></div><span class="badge b-picked">● مباشر الآن</span>
       <button class="btn btn-ghost btn-sm" onclick="refresh()">تحديث الآن</button></div>
     <div id="alert-zone"></div>
-    ${me.role === 'courier' ? `<div class="gps-bar" id="gps-bar">
-      <span class="pulse"></span>
+    ${me.role==='courier'?`<div id="courier-zone"></div>
+    <div class="gps-bar" id="gps-bar"><span class="pulse"></span>
       <div><b id="gps-title">الـGPS شغال</b><div class="sub" id="gps-sub">موقعك بيتبعت لغرفة العمليات طول ما الصفحة مفتوحة والشاشة منورة</div></div>
-      <label class="switch">متاح للطلبات <input type="checkbox" id="online-toggle" checked onchange="toggleOnline(this.checked)"></label>
-    </div>` : ''}
+    </div>`:''}
     <div id="stats-zone"></div>
+    ${me.role==='admin'?`<nav class="admin-tabs">${nav.map(([k,l,ic])=>`<button class="${adminTab===k?'on':''}" onclick="setAdminTab('${k}')">${icon(ic)}${l}</button>`).join('')}</nav>`:''}
+    <section id="panel-main">
     <div class="grid-main">
       <div>
-        ${me.role === 'shop' ? shopFormHtml() : ''}
-        <div class="card"><div class="card-head"><h3>${me.role==='admin'?'الطلبات الواردة':me.role==='shop'?'طلباتي':'طلباتي المسندة'}</h3>
+        ${me.role==='shop'?shopFormHtml():''}
+        <div class="card" id="orders-card"><div class="card-head"><span class="h-ic">${icon('box')}</span><h3>${me.role==='admin'?'الطلبات الواردة':me.role==='shop'?'طلباتي':'طلباتي المسندة'}</h3>
           <div class="spacer"></div><span class="muted small" id="orders-count"></span></div>
-          <div class="card-body" id="orders-zone"><div class="empty">جاري التحميل…</div></div></div>
-        ${me.role === 'admin' ? '<div id="settle-zone"></div>' : ''}
+          <div class="card-body" id="orders-zone"><div class="skeleton"></div><div class="skeleton"></div></div></div>
+        ${me.role==='admin'?'<div id="settle-zone"></div>':''}
       </div>
       <div>
-        <div class="card"><div class="card-head"><h3>الخريطة الحية</h3><div class="spacer"></div>
+        <div class="card" id="map-card"><div class="card-head"><span class="h-ic">${icon('map')}</span><h3>الخريطة الحية — الدقهلية</h3><div class="spacer"></div>
           <span class="muted small">بتتزامن بين تبويبات الجهاز</span></div>
-          <div id="map"></div>
-          <div class="map-legend">
-            <span><span class="dot dot-on"></span>مندوب متاح</span>
-            <span><span class="dot dot-off"></span>غير متاح</span>
-            <span><span class="dot dot-shop"></span>محل</span>
-          </div></div>
-        <div class="card"><div class="card-head"><h3>المناديب</h3></div><div id="couriers-zone"></div></div>
-        ${me.role === 'admin' ? adminFormsHtml() : ''}
+          <div class="map-wrap"><div id="map"></div><div class="map-live-chip"><span class="dot-live"></span> تتبع حي للمناديب 🏍️</div></div>
+          <div class="map-legend"><span>🏍️ مندوب</span><span><span class="dot dot-shop"></span>محل</span><span><span class="dot dot-cust"></span>عميل</span><span>الخط الدهبي: مسار التوصيل</span></div></div>
+        <div class="card" id="couriers-card"><div class="card-head"><span class="h-ic">${icon('bike')}</span><h3>المناديب الآن</h3></div><div id="couriers-zone"></div></div>
       </div>
-    </div>
-  </main>`;
-  initMap();
-  refresh();
-  if (me.role === 'courier') startGps();
+    </div></section>
+    ${me.role==='admin'?`<section id="panel-couriers" hidden><div id="couriers-list-zone"></div></section>
+    <section id="panel-shops" hidden><div id="shops-list-zone"></div></section>
+    <div id="add-people">${adminFormsHtml()}</div>`:''}
+    </main></div>
+    <nav class="bottom-nav">
+      ${me.role==='admin'?nav.map(([k,l,ic])=>`<a href="#" class="${adminTab===k?'on':''}" onclick="setAdminTab('${k}');return false">${icon(ic)}${l}</a>`).join(''):
+      `<a href="#orders-card" class="on">${icon('box')}طلباتي</a><a href="#map-card">${icon('map')}الخريطة</a><a href="#couriers-card">${icon('bike')}المناديب</a>`}
+    </nav>
+    <div id="edit-zone"></div>`;
+  initMap(); refresh(); if (me.role==='courier') startGps();
 }
+window.setAdminTab=k=>{adminTab=k;const main=$('#panel-main'),c=$('#panel-couriers'),s=$('#panel-shops');
+  if(main)main.hidden=!(k==='orders'||k==='map'); if(c)c.hidden=k!=='couriers'; if(s)s.hidden=k!=='shops';
+  document.querySelectorAll('.admin-tabs button,.side-link,.bottom-nav a').forEach((el,i)=>{});
+  renderDashboardTabsOnly(k);
+  if(k==='map'){setTimeout(()=>{map&&map.invalidateSize();document.querySelector('#map-card')?.scrollIntoView({behavior:'smooth'});},60);}
+  if(k==='orders')window.scrollTo({top:0,behavior:'smooth'});
+};
+function renderDashboardTabsOnly(k){
+  const keys=['orders','couriers','shops','map'];
+  document.querySelectorAll('.admin-tabs button').forEach((b,i)=>b.classList.toggle('on',keys[i]===k));
+  document.querySelectorAll('.sidebar .side-link').forEach((b,i)=>b.classList.toggle('on',keys[i]===k));
+  document.querySelectorAll('.bottom-nav a').forEach((b,i)=>b.classList.toggle('on',keys[i]===k));
+}
+
+
 function refresh() {
   if (!me) return;
   const orders = visibleOrders();
@@ -455,9 +606,12 @@ function refresh() {
   }
   firstLoad = false;
   const oz = $('#orders-zone');
-  if (oz) oz.innerHTML = orders.length ? orders.map(orderCard).join('') : '<div class="empty">مفيش طلبات لسه</div>';
+  if (oz) oz.innerHTML = orders.length ? orders.map(orderCard).join('') : `<div class="empty"><div class="e-ic">${icon('box')}</div><b>مفيش طلبات لسه</b>${me.role==='shop'?'ابعت أول طلب من النموذج اللي فوق':'أول ما يوصل طلب هيظهر هنا على طول'}</div>`;
   const oc = $('#orders-count'); if (oc) oc.textContent = orders.length + ' طلب';
   const cz = $('#couriers-zone'); if (cz) cz.innerHTML = couriersHtml();
+  const cl = $('#couriers-list-zone'); if (cl) cl.innerHTML = couriersListHtml();
+  const sl = $('#shops-list-zone'); if (sl) sl.innerHTML = shopsListHtml();
+  const ch = $('#courier-zone'); if (ch && me.role==='courier') ch.innerHTML = courierHeroHtml();
   updateMarkers();
 }
 window.refresh = refresh;
@@ -468,37 +622,41 @@ window.toggleOnline = on => {
 };
 
 /* ---------- Map + GPS ---------- */
-function initMap() {
-  if (typeof L === 'undefined') return;
-  map = L.map('map', {zoomControl:true}).setView([30.05, 31.24], 12);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '© OpenStreetMap'
-  }).addTo(map);
-  markers = {};
+function initMap(){
+  if(typeof L==='undefined')return;
+  map=L.map('map',{zoomControl:true}).setView([31.0409,31.3785],12);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+  routeGroup=L.layerGroup().addTo(map); markers={};
 }
-function pinIcon(label, color) {
-  return L.divIcon({className:'', html:`<div class="pin-label" style="border-color:${color}">${esc(label)}</div>`,
-    iconSize:null, iconAnchor:[30, 14]});
+function courierIcon(c,on){
+  return L.divIcon({className:'',iconSize:[54,68],iconAnchor:[27,30],
+    html:`<div class="courier-marker ${on?'online':'offline'}"><span class="ring"></span><span class="moto-wrap" style="display:grid;place-items:center"><span class="moto-badge">🏍️</span></span><span class="m-label">${esc(c.name.split(' ')[0])}</span></div>`});
 }
-function updateMarkers() {
-  if (!map) return;
-  const seen = new Set();
-  db.couriers.forEach(c => {
-    if (c.lat == null || c.lng == null) return;
-    const key = 'c' + c.id; seen.add(key);
-    const icon = pinIcon(c.name.split(' ')[0], c.online ? '#178a4c' : '#9aa7bc');
-    if (markers[key]) markers[key].setLatLng([c.lat, c.lng]).setIcon(icon);
-    else markers[key] = L.marker([c.lat, c.lng], {icon}).addTo(map)
-      .bindPopup(`<b>${esc(c.name)}</b><br>${c.online ? 'متاح' : 'غير متاح'} — ${esc(c.vehicle || '')}`);
-  });
-  db.shops.forEach(s => {
-    if (s.lat == null || s.lng == null) return;
-    const key = 's' + s.id; seen.add(key);
-    if (!markers[key]) markers[key] = L.marker([s.lat, s.lng], {icon:pinIcon(s.name.split(' ')[0], '#c9a227')})
-      .addTo(map).bindPopup(`<b>${esc(s.name)}</b><br>${esc(s.address || '')}`);
-  });
-  Object.keys(markers).forEach(k => { if (!seen.has(k)) { map.removeLayer(markers[k]); delete markers[k]; } });
+function shopIcon(){return L.divIcon({className:'',iconSize:[40,40],iconAnchor:[20,36],html:'<div class="shop-marker"><span>🏪</span></div>'});}
+function custIcon(){return L.divIcon({className:'',iconSize:[40,40],iconAnchor:[20,36],html:'<div class="cust-marker"><span>🏠</span></div>'});}
+
+function updateMarkers(fast){
+  if(!map)return;
+  const seen=new Set();
+  db.couriers.forEach(c=>{if(c.lat==null||c.lng==null)return;const key='c'+c.id;seen.add(key);
+    if(markers[key]){markers[key].setIcon(courierIcon(c,c.online));animateMarker(markers[key],[c.lat,c.lng],fast?160:1100);}
+    else markers[key]=L.marker([c.lat,c.lng],{icon:courierIcon(c,c.online)}).addTo(map)
+      .bindPopup(`<b>🏍️ ${esc(c.name)}</b><br>${c.online?'متاح':'غير متاح'} — ${esc(c.vehicle||'')}${c.zone?'<br>'+esc(c.zone):''}`);});
+  db.shops.forEach(sh=>{if(sh.lat==null||sh.lng==null)return;const key='s'+sh.id;seen.add(key);
+    if(markers[key])markers[key].setLatLng([sh.lat,sh.lng]);
+    else markers[key]=L.marker([sh.lat,sh.lng],{icon:shopIcon()}).addTo(map).bindPopup(`<b>🏪 ${esc(sh.name)}</b><br>${esc(sh.address||'')}`);});
+  Object.keys(markers).forEach(k=>{if(!seen.has(k)){map.removeLayer(markers[k]);delete markers[k];}});
+  if(routeGroup){routeGroup.clearLayers();
+    db.orders.filter(o=>['accepted','assigned','picked'].includes(o.status)).forEach(o=>{
+      const sh=shopById(o.shop_id),cp=custPoint(o,sh),cu=o.courier_id?courierById(o.courier_id):null;
+      if(sh&&cp){L.polyline([[sh.lat,sh.lng],[cp.lat,cp.lng]],{color:'#e9cd6b',weight:3.5,dashArray:'2 9',lineCap:'round',opacity:.95}).addTo(routeGroup);
+        L.marker([cp.lat,cp.lng],{icon:custIcon()}).addTo(routeGroup).bindPopup(`<b>🏠 ${esc(o.customer_name)}</b><br>${esc(o.customer_address)}<br>${esc(o.code)}`);}
+      if(cu&&cu.lat!=null){const target=o.status==='picked'&&cp?[cp.lat,cp.lng]:sh?[sh.lat,sh.lng]:null;
+        if(target)L.polyline([[cu.lat,cu.lng],target],{color:'#3ddc84',weight:3,opacity:.75}).addTo(routeGroup);}
+    });}
 }
+
+
 async function startGps() {
   const bar = () => $('#gps-bar'), title = () => $('#gps-title'), sub = () => $('#gps-sub');
   if (!('geolocation' in navigator)) {
@@ -517,6 +675,12 @@ async function startGps() {
     if (title()) title().textContent = 'الـGPS شغال — موقعك حي على الخريطة';
     if (sub()) sub().textContent = 'دقة الموقع حوالي ' + Math.round(pos.coords.accuracy) + ' متر — خلي الصفحة مفتوحة والشاشة منورة';
     if (bar()) bar().classList.remove('off');
+    if(map){const ll=[pos.coords.latitude,pos.coords.longitude];
+      if(gpsCircle){gpsCircle.setLatLng(ll);gpsCircle.setRadius(pos.coords.accuracy);}
+      else gpsCircle=L.circle(ll,{radius:pos.coords.accuracy,color:'#3ddc84',weight:1.5,fillColor:'#3ddc84',fillOpacity:.14}).addTo(map);
+      if(gpsMarker)animateMarker(gpsMarker,ll,700);
+      else gpsMarker=L.marker(ll,{icon:courierIcon({name:'انت'},true),zIndexOffset:1000}).addTo(map).bindPopup('<b>🏍️ موقعك الحي</b>');}
+    
     const now = Date.now();
     if (now - lastSent < 5000) return;
     lastSent = now;
@@ -524,6 +688,9 @@ async function startGps() {
     c.lat = pos.coords.latitude; c.lng = pos.coords.longitude; c.online = true; c.lastSeen = 'دلوقتي';
     save(); updateMarkers();
     const cz = $('#couriers-zone'); if (cz) cz.innerHTML = couriersHtml();
+  const cl = $('#couriers-list-zone'); if (cl) cl.innerHTML = couriersListHtml();
+  const sl = $('#shops-list-zone'); if (sl) sl.innerHTML = shopsListHtml();
+  const ch = $('#courier-zone'); if (ch && me.role==='courier') ch.innerHTML = courierHeroHtml();
   }, err => {
     if (title()) title().textContent = 'الـGPS مش شغال';
     if (sub()) sub().textContent = err.code === 1
