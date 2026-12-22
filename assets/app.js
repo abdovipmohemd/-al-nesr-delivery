@@ -10,7 +10,7 @@ const STEP_LABEL = {new:'تم الاستلام', accepted:'جاري التحضي
 let csrf = '', me = null, directory = {shops:[], couriers:[]};
 let orders = [], people = {couriers:[], shops:[]}, stats = null;
 let map = null, markers = {}, pollTimer = null, knownNew = new Set(), firstLoad = true;
-let loginRole = 'admin', simulateTimer = null, wakeLock = null, watchId = null;
+let loginRole = 'admin', needsSetup = false, simulateTimer = null, wakeLock = null, watchId = null;
 
 const EAGLE = `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M10 42c11-16 26-25 42-27-5 4-7 9-8 14 3-1 7-1 10 0-7 9-17 15-29 16l5 7-9-4-7 6 1-9c-2 0-4-1-5-3z" fill="#c9a227"/><circle cx="43" cy="24" r="2.6" fill="#0a1628"/></svg>`;
 
@@ -60,6 +60,8 @@ window.logout = async () => {
 
 /* ================= Landing + Login ================= */
 async function renderLanding() {
+  const boot = await api('me').catch(() => null);
+  if (boot) { csrf = boot.csrf; needsSetup = !!boot.needs_setup; }
   directory = await api('directory').catch(() => directory);
   const shopOpts = directory.shops.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
   const courierOpts = directory.couriers.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
@@ -76,20 +78,29 @@ async function renderLanding() {
       </div>
     </div>
     <div class="login-card">
+      ${needsSetup ? `
+      <h2>إعداد أول مرة</h2>
+      <p class="hint">اختار الرقم السري للأدمن بنفسك واحفظه في مكان آمن. الرقم بيتخزن مشفرًا ومش بيظهر لحد.</p>
+      <form onsubmit="doSetup(event)" autocomplete="off">
+        <div class="field"><label>رقم الأدمن السري (6 خانات على الأقل)</label>
+          <input id="setup-pin" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" value="" required minlength="6"></div>
+        <div class="field"><label>اكتبه تاني للتأكيد</label>
+          <input id="setup-pin2" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" value="" required minlength="6"></div>
+        <button class="btn btn-gold btn-block" type="submit">حفظ والدخول كأدمن</button>
+      </form>` : `
       <h2>تسجيل الدخول</h2>
       <p class="hint">اختار نوع الحساب وادخل الرقم السري</p>
       <div class="role-tabs">
         ${[['admin','الأدمن'],['shop','محل'],['courier','مندوب']].map(([r,l]) =>
           `<button class="${loginRole===r?'on':''}" onclick="setRole('${r}')">${l}</button>`).join('')}
       </div>
-      <form onsubmit="doLogin(event)">
+      <form onsubmit="doLogin(event)" autocomplete="off">
         ${loginRole==='shop' ? `<div class="field"><label>المحل</label><select id="login-id">${shopOpts}</select></div>` : ''}
         ${loginRole==='courier' ? `<div class="field"><label>المندوب</label><select id="login-id">${courierOpts}</select></div>` : ''}
         <div class="field"><label>الرقم السري</label>
-          <input id="login-pin" class="pin-input" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••" required></div>
+          <input id="login-pin" class="pin-input" type="password" inputmode="numeric" autocomplete="off" value="" required></div>
         <button class="btn btn-gold btn-block" type="submit">دخول</button>
-      </form>
-      <div class="demo-note">للتجربة: أدمن 1234 — محل تجريبي 1111 — مندوب تجريبي 2222. غيّر الأرقام دي قبل التشغيل الفعلي.</div>
+      </form>`}
     </div>
   </div></section>
   <section class="features">
@@ -104,6 +115,15 @@ async function renderLanding() {
   <footer class="footer">النسر للتوصيل — سرعة ودقة ومتابعة لحظية</footer>`;
 }
 window.setRole = r => { loginRole = r; renderLanding(); };
+window.doSetup = async e => {
+  e.preventDefault();
+  try {
+    const d = await api('setup_admin', {method:'POST', body:{pin:$('#setup-pin').value, pin_confirm:$('#setup-pin2').value}});
+    me = d.user; csrf = d.csrf; needsSetup = false; firstLoad = true; knownNew.clear();
+    toast('تم تعيين رقم الأدمن، أهلًا بيك');
+    renderDashboard();
+  } catch (err) { toast(err.message); }
+};
 window.doLogin = async e => {
   e.preventDefault();
   try {

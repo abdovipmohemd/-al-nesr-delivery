@@ -64,3 +64,8 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_attempts_key (attempt_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS settings (
+  setting_key VARCHAR(80) PRIMARY KEY,
+  setting_value TEXT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

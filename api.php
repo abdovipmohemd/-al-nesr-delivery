@@ -8,8 +8,8 @@ $configFile = __DIR__ . '/config.php';
 $config = file_exists($configFile) ? require $configFile : [
     'db_driver' => 'sqlite',
     'db_path'   => __DIR__ . '/data/al-nesr.sqlite',
-    'admin_pin' => '1234',
-    'seed_demo' => true,
+    // لا يوجد رقم أدمن افتراضي: صاحب الشركة بيختاره أول مرة ويتخزن مشفرًا في قاعدة البيانات.
+    'demo_mode' => false,
     'company'   => 'النسر للتوصيل',
 ];
 
@@ -57,7 +57,9 @@ function initSchema(PDO $pdo): void {
     $pdo->exec("CREATE TABLE IF NOT EXISTS orders (id $pk, code VARCHAR(24) NOT NULL UNIQUE, shop_id INT NOT NULL, courier_id INT NULL, customer_name VARCHAR(160) NOT NULL, customer_phone VARCHAR(32) NOT NULL, customer_address VARCHAR(255) NOT NULL, details TEXT, cod_amount DECIMAL(10,2) DEFAULT 0, delivery_fee DECIMAL(10,2) DEFAULT 0, status VARCHAR(24) DEFAULT 'new', confirm_code VARCHAR(8) NOT NULL, pickup_lat DOUBLE NULL, pickup_lng DOUBLE NULL, drop_lat DOUBLE NULL, drop_lng DOUBLE NULL, settled INT DEFAULT 0, is_demo INT DEFAULT 0, created_at $ts, updated_at $ts)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS events (id $pk, order_id INT NULL, type VARCHAR(40) NOT NULL, message VARCHAR(255) NOT NULL, created_at $ts)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS login_attempts (id $pk, attempt_key VARCHAR(120) NOT NULL, created_at $ts)$eng");
-    if (!empty($config['seed_demo'])) seedDemo($pdo);
+    $pdo->exec("CREATE TABLE IF NOT EXISTS settings (setting_key VARCHAR(80) PRIMARY KEY, setting_value TEXT NULL)$eng");
+    // بيانات المحل/المندوب التجريبية لا تُنشأ إلا في وضع التجربة الصريح.
+    if (!empty($config['demo_mode']) || !empty($config['seed_demo'])) seedDemo($pdo);
 }
 
 function seedDemo(PDO $pdo): void {
@@ -116,6 +118,13 @@ function cleanOrder(array $o, ?array $u): array {
     return $o;
 }
 
+function adminPinHash(PDO $pdo): ?string {
+    $st = $pdo->prepare("SELECT setting_value FROM settings WHERE setting_key='admin_pin_hash'");
+    $st->execute(); $v = $st->fetchColumn();
+    return $v ? (string)$v : null;
+}
+function demoMode(): bool { global $config; return !empty($config['demo_mode']) || !empty($config['seed_demo']); }
+
 $action = $_GET['action'] ?? '';
 $method = $_SERVER['REQUEST_METHOD'];
 $pdo = db();
@@ -124,11 +133,28 @@ try {
 switch ($action) {
 
 case 'me':
-    jsonOut(['user' => user(), 'csrf' => $_SESSION['csrf'], 'company' => $config['company'] ?? 'النسر للتوصيل']);
+    jsonOut(['user' => user(), 'csrf' => $_SESSION['csrf'], 'company' => $config['company'] ?? 'النسر للتوصيل',
+             'needs_setup' => adminPinHash($pdo) === null, 'demo_mode' => demoMode()]);
+
+case 'setup_admin': { // أول تشغيل فقط: صاحب الشركة يختار رقم الأدمن بنفسه
+    if ($method !== 'POST') jsonOut(['error' => 'method'], 405);
+    $b = body(); checkCsrf($b);
+    if (adminPinHash($pdo) !== null) jsonOut(['error' => 'رقم الأدمن متعيّن بالفعل'], 409);
+    $pin = str($b['pin'] ?? '', 64);
+    if (strlen($pin) < 6) jsonOut(['error' => 'اختار رقم سري 6 خانات على الأقل'], 422);
+    if (!hash_equals($pin, str($b['pin_confirm'] ?? '', 64))) jsonOut(['error' => 'الرقمين مش زي بعض'], 422);
+    $pdo->prepare("INSERT INTO settings (setting_key, setting_value) VALUES ('admin_pin_hash', ?)")
+        ->execute([password_hash($pin, PASSWORD_DEFAULT)]);
+    session_regenerate_id(true);
+    $_SESSION['csrf'] = bin2hex(random_bytes(24));
+    $_SESSION['user'] = ['role' => 'admin', 'id' => 0, 'name' => 'الأدمن'];
+    jsonOut(['user' => $_SESSION['user'], 'csrf' => $_SESSION['csrf']]);
+}
 
 case 'directory': // أسماء المحلات والمناديب لشاشة الدخول فقط
-    $shops = $pdo->query('SELECT id,name,is_demo FROM shops ORDER BY name')->fetchAll();
-    $couriers = $pdo->query('SELECT id,name,is_demo FROM couriers ORDER BY name')->fetchAll();
+    $where = demoMode() ? '' : ' WHERE is_demo=0';
+    $shops = $pdo->query("SELECT id,name,is_demo FROM shops$where ORDER BY name")->fetchAll();
+    $couriers = $pdo->query("SELECT id,name,is_demo FROM couriers$where ORDER BY name")->fetchAll();
     jsonOut(['shops' => $shops, 'couriers' => $couriers]);
 
 case 'login': {
@@ -143,7 +169,9 @@ case 'login': {
     if ((int)$st->fetch()['c'] >= 5) jsonOut(['error' => 'محاولات كتير غلط، استنى 10 دقايق'], 429);
     $ok = false; $name = 'الأدمن';
     if ($role === 'admin') {
-        $ok = hash_equals((string)($config['admin_pin'] ?? ''), $pin);
+        $hash = adminPinHash($pdo);
+        if ($hash === null) jsonOut(['error' => 'لسه ما اتعيّنش رقم الأدمن، اعمل الإعداد أول مرة', 'needs_setup' => true], 409);
+        $ok = password_verify($pin, $hash);
     } else {
         $table = $role === 'shop' ? 'shops' : 'couriers';
         $st = $pdo->prepare("SELECT id,name,pin_hash FROM $table WHERE id=?");
@@ -320,7 +348,8 @@ case 'settle': {
     jsonOut(['ok' => true]);
 }
 
-case 'simulate': { // تحريك المناديب التجريبيين للعرض على الخريطة
+case 'simulate': { // تحريك المناديب التجريبيين للعرض على الخريطة (وضع التجربة بس)
+    if (!demoMode()) jsonOut(['error' => 'المحاكاة متاحة في وضع التجربة بس'], 403);
     requireRole(['admin']); $b = body(); checkCsrf($b);
     $rows = $pdo->query('SELECT id,lat,lng FROM couriers WHERE is_demo=1 AND lat IS NOT NULL')->fetchAll();
     $upd = $pdo->prepare('UPDATE couriers SET lat=?, lng=?, is_online=1, last_seen=? WHERE id=?');
