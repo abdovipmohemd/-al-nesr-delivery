@@ -686,7 +686,7 @@ window.toggleOnline = on => {
 function initMap(){
   if(typeof L==='undefined')return;
   map=L.map('map',{zoomControl:true}).setView([31.0409,31.3785],12);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
   routeGroup=L.layerGroup().addTo(map); markers={};
 }
 function courierIcon(c,on){
