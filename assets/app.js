@@ -136,13 +136,17 @@ function seed() {
       {id:3,name:'طيّار أجا',phone:'01000000013',vehicle:'موتوسيكل',zone:'أجا',rating:4.5,lat:30.94,lng:31.29,online:true,lastSeen:'دلوقتي',pinHash:null,demoPin:'2222',is_demo:true},
       {id:4,name:'طيّار شربين',phone:'01000000014',vehicle:'عجلة',zone:'شربين',rating:0,lat:31.19,lng:31.52,online:false,lastSeen:'من شوية',pinHash:null,demoPin:'2222',is_demo:true}
     ],
-    orders: []
+    orders: [{id:1,code:'DLV-1001',shop_id:1,courier_id:null,customer_name:'عميل تجريبي',customer_phone:'01200000001',customer_address:'حي الجامعة، المنصورة',details:'طلب تجريبي للعرض',cod_amount:155,delivery_fee:35,status:'new',settled:0,pickup_code:'444',drop_lat:31.032,drop_lng:31.365,created_at:'تجريبي'}]
   };
 }
+const genPickupCode = () => String(100 + Math.floor(Math.random() * 900));
+const normPickupCode = v => { const d = String(v || '').replace(/\D/g, ''); return d ? d.slice(-3).padStart(3, '0') : ''; };
+const pickupCodeOf = o => normPickupCode(o.pickup_code || o.confirm_code);
 function saveDb() { if (MODE === 'trial') localStorage.setItem(KEY, JSON.stringify(db)); }
 function loadTrial() {
   try { db = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch (e) { db = seed(); }
   if (!db.shops) db = seed();
+  (db.orders || []).forEach(o => { o.pickup_code = pickupCodeOf(o) || genPickupCode(); delete o.confirm_code; });
   saveDb();
   shops = db.shops; couriers = db.couriers;
   orders = [...db.orders].sort((a, b) => b.id - a.id);
@@ -291,7 +295,7 @@ function viewHome() {
     <div class="grid3">
       ${[['المحل يبعت الطلب','من صفحته الخاصة: اسم العميل وعنوانه وقيمة التحصيل، والطلب يوصل للأدمن فورًا مع تنبيه صوتي.'],
          ['الأدمن يقبل ويعيّن','يقبل الطلب ويختار الطيّار بنفسه أو يسيب النظام يختار الأقرب لموقع المحل.'],
-         ['الطيّار يوصل ويسلّم','GPS شغال طول الطريق، والتسليم بكود تأكيد مع العميل، والكاش بيتسوّى في آخر اليوم.']]
+         ['الطيّار يستلم ويوصّل','الاستلام من المحل بكود زي 444، وGPS شغال طول الطريق، والكاش بيتسوّى في آخر اليوم.']]
         .map(([t, s], i) => `<div class="feature"><div class="step-num">${i + 1}</div><h3>${t}</h3><p>${s}</p></div>`).join('')}
     </div></section>
   <section class="section" id="features" style="padding-top:0"><h2>المميزات</h2><p class="sub">كل اللي شركة التوصيل محتاجاه في مكان واحد.</p>
@@ -442,11 +446,14 @@ function orderCard(o) {
     const cust = custPoint(o, shop);
     const nav = cust ? `<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener"
       href="https://www.google.com/maps/dir/?api=1&destination=${cust.lat},${cust.lng}">🧭 اتجاهات للعميل</a>` : '';
-    if (o.status === 'assigned') actions = `<button class="btn btn-gold btn-sm" onclick="orderAct(${o.id},'picked')">📦 استلمت الطلب — في الطريق</button>${nav}`;
+    const shopNav = shop && shop.lat != null ? `<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener"
+      href="https://www.google.com/maps/dir/?api=1&destination=${shop.lat},${shop.lng}">🧭 اتجاهات للمحل</a>` : '';
+    if (o.status === 'assigned') actions = `
+      <input id="pickup-${o.id}" inputmode="numeric" maxlength="4" placeholder="كود المحل" aria-label="كود استلام المحل"
+        style="width:150px;border:1.5px solid var(--line);border-radius:12px;padding:10px;text-align:center;font-weight:900;letter-spacing:2px">
+      <button class="btn btn-gold btn-sm" onclick="pickupOrder(${o.id})">📦 استلمت من المحل</button>${shopNav}`;
     else if (o.status === 'picked') actions = `
-      <input id="confirm-${o.id}" inputmode="numeric" maxlength="4" placeholder="كود التأكيد"
-        style="width:130px;border:1.5px solid var(--line);border-radius:12px;padding:10px;text-align:center;font-weight:900;letter-spacing:4px">
-      <button class="btn btn-green btn-sm" onclick="deliverOrder(${o.id})">${icon('check')} تم التسليم</button>${nav}`;
+      <button class="btn btn-green btn-sm" onclick="deliverOrder(${o.id})">${icon('check')} تم التسليم للعميل</button>${nav}`;
   }
   return `<article class="order" id="order-${o.id}">
     <div class="order-top">
@@ -468,8 +475,8 @@ function orderCard(o) {
       <div><span>الطيّار</span>${courier ? '🏍️ ' + esc(courier.name) : 'لسه ما اتعيّنش'}</div>
     </div>
     ${timeline(o.status)}
-    ${me.role !== 'courier' && o.confirm_code && !['delivered','rejected'].includes(o.status)
-      ? `<div class="confirm-box">🔐 كود تأكيد التسليم: <b>${esc(o.confirm_code)}</b> — العميل يقوله للطيّار عند الاستلام</div>` : ''}
+    ${me.role !== 'courier' && pickupCodeOf(o) && ['new','accepted','assigned'].includes(o.status)
+      ? `<div class="confirm-box">🔐 كود استلام المحل: <b dir="ltr">${esc(pickupCodeOf(o))}</b> — المحل يقوله للطيّار وهو بيستلم الأوردر</div>` : ''}
     ${actions ? `<div class="actions">${actions}</div>` : ''}
   </article>`;
 }
@@ -488,7 +495,7 @@ window.orderAct = (id, act) => mutate(async () => {
   const o = db.orders.find(x => x.id === id); if (!o) throw new Error('الطلب مش موجود');
   if (act === 'accept') o.status = 'accepted';
   else if (act === 'reject') o.status = 'rejected';
-  else if (act === 'picked') o.status = 'picked';
+  else if (act === 'picked') throw new Error('اكتب كود استلام المحل الأول');
   else if (act === 'auto_assign') {
     const shop = shopById(o.shop_id);
     const best = db.couriers.filter(c => c.online && c.lat != null)
@@ -506,12 +513,17 @@ window.assignOrder = id => mutate(async () => {
   const o = db.orders.find(x => x.id === id);
   o.courier_id = cid; o.status = 'assigned'; saveDb();
 }, 'اتعيّن الطيّار 🏍️');
+window.pickupOrder = id => mutate(async () => {
+  const code = normPickupCode($('#pickup-' + id)?.value);
+  if (!/^\d{3}$/.test(code)) throw new Error('اكتب كود استلام المحل زي 444');
+  if (MODE === 'php') { await api('order_action', {method:'POST', body:{id, act:'picked', pickup_code:code}}); return; }
+  const o = db.orders.find(x => x.id === id); if (!o) throw new Error('الطلب مش موجود');
+  if (pickupCodeOf(o) !== code) throw new Error('كود استلام المحل غلط');
+  o.status = 'picked'; saveDb();
+}, 'استلمت من المحل — في الطريق للعميل 🏍️');
 window.deliverOrder = id => mutate(async () => {
-  const code = $('#confirm-' + id)?.value.trim();
-  if (!code) throw new Error('اكتب كود التأكيد اللي مع العميل');
-  if (MODE === 'php') { await api('order_action', {method:'POST', body:{id, act:'delivered', confirm_code:code}}); return; }
-  const o = db.orders.find(x => x.id === id);
-  if (String(o.confirm_code) !== code) throw new Error('كود التأكيد غلط');
+  if (MODE === 'php') { await api('order_action', {method:'POST', body:{id, act:'delivered'}}); return; }
+  const o = db.orders.find(x => x.id === id); if (!o) throw new Error('الطلب مش موجود');
   o.status = 'delivered'; saveDb();
 }, 'تم التوصيل 🎉');
 
@@ -804,7 +816,7 @@ window.createOrder = e => {
     db.orders.push({
       id: db.nextId++, code: 'DLV-' + db.seq, shop_id: me.id, courier_id: null,
       ...data, status: 'new', settled: 0,
-      confirm_code: String(Math.floor(1000 + Math.random() * 9000)),
+      pickup_code: genPickupCode(),
       drop_lat: shop ? +shop.lat + (Math.random() - .5) * .04 : null,
       drop_lng: shop ? +shop.lng + (Math.random() - .5) * .05 : null,
       created_at: new Date().toLocaleString('ar-EG')
@@ -1229,7 +1241,7 @@ const LOGIN_PAGES = {
     feats:[['bolt','طلب في ثواني','يوصل للأدمن فورًا'],['route','تابع طلبك','من التحضير لحد باب العميل'],
            ['cash','حسابات واضحة','تحصيل ورسوم كل طلب']]},
   courier: {emoji:'🏍️', title:'دخول الطيّار', sub:'صفحتك على الطريق: طلباتك، موقعك الحي، وأرباحك أول بأول.',
-    feats:[['map','GPS حي','موقعك بيوصل للأدمن'],['box','طلباتك واضحة','استلام وتسليم بكود تأكيد'],
+    feats:[['map','GPS حي','موقعك بيوصل للأدمن'],['box','طلباتك واضحة','استلم من المحل بكود زي 444'],
            ['cash','أرباحك','رسومك وكاشك في مكان واحد']]}
 };
 function viewLogin(role) {
