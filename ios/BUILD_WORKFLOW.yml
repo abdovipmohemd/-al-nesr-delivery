@@ -1,0 +1,84 @@
+name: Build Al-Nesr iOS (unsigned IPA)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Generate app icon (repo stays text-only)
+        run: |
+          set -euo pipefail
+          python3 ios/scripts/make_icon.py
+          ls -lh ios/AlNesr/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+
+      - name: Install XcodeGen
+        run: |
+          set -euo pipefail
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          ls -la
+
+      - name: Build unsigned app
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project AlNesr.xcodeproj \
+            -scheme AlNesr \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log | tail -n 80
+
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          APP=$(find build/Build/Products -name "AlNesr.app" -maxdepth 3 | head -n 1)
+          echo "App: $APP"
+          test -n "$APP"
+          rm -rf Payload AlNesr-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry AlNesr-unsigned.ipa Payload
+          ls -lh AlNesr-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlNesr-unsigned-ipa
+          path: ios/AlNesr-unsigned.ipa
+          retention-days: 30
+
+      - name: Publish IPA to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="ios-v1.0.0-${{ github.run_number }}"
+          gh release create "$TAG" ios/AlNesr-unsigned.ipa \
+            --title "Al-Nesr iOS $TAG" \
+            --notes "Unsigned IPA for personal sideloading with SideStore/AltStore (sign with your own Apple ID). See ios/README_AR.md."
