@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS orders (
   cod_amount DECIMAL(10,2) DEFAULT 0,
   delivery_fee DECIMAL(10,2) DEFAULT 0,
   status VARCHAR(24) DEFAULT 'new',
-  confirm_code VARCHAR(8) NOT NULL,
+  pickup_code VARCHAR(8) NULL, -- كود استلام المحل أرقام بس زي 444
+  confirm_code VARCHAR(8) NULL, -- قديم/توافق فقط
   pickup_lat DOUBLE NULL, pickup_lng DOUBLE NULL,
   drop_lat DOUBLE NULL, drop_lng DOUBLE NULL,
   settled TINYINT(1) DEFAULT 0,
