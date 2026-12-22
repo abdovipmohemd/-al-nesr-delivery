@@ -450,3 +450,5 @@ img,svg,video{max-width:100%}
   .role-tabs button{font-size:13px}
   .brand-sub{display:none}
 }
+
+.leaflet-tile{filter:invert(90%) hue-rotate(180deg) brightness(.92) contrast(.9) saturate(.55)}
