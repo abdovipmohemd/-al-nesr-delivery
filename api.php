@@ -52,12 +52,16 @@ function initSchema(PDO $pdo): void {
     $pk = $mysql ? 'INT AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
     $ts = $mysql ? 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP' : "TEXT DEFAULT (datetime('now'))";
     $eng = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
-    $pdo->exec("CREATE TABLE IF NOT EXISTS shops (id $pk, name VARCHAR(160) NOT NULL, phone VARCHAR(32) DEFAULT '', address VARCHAR(255) DEFAULT '', lat DOUBLE NULL, lng DOUBLE NULL, pin_hash VARCHAR(255) NOT NULL, is_demo INT DEFAULT 0, created_at $ts)$eng");
-    $pdo->exec("CREATE TABLE IF NOT EXISTS couriers (id $pk, name VARCHAR(160) NOT NULL, phone VARCHAR(32) DEFAULT '', vehicle VARCHAR(80) DEFAULT '', pin_hash VARCHAR(255) NOT NULL, is_online INT DEFAULT 0, lat DOUBLE NULL, lng DOUBLE NULL, last_seen TEXT NULL, is_demo INT DEFAULT 0, created_at $ts)$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS shops (id $pk, name VARCHAR(160) NOT NULL, phone VARCHAR(32) DEFAULT '', address VARCHAR(255) DEFAULT '', zone VARCHAR(80) DEFAULT 'المنصورة', rating DOUBLE DEFAULT 0, lat DOUBLE NULL, lng DOUBLE NULL, pin_hash VARCHAR(255) NOT NULL, is_demo INT DEFAULT 0, created_at $ts)$eng");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS couriers (id $pk, name VARCHAR(160) NOT NULL, phone VARCHAR(32) DEFAULT '', vehicle VARCHAR(80) DEFAULT '', zone VARCHAR(80) DEFAULT 'المنصورة', rating DOUBLE DEFAULT 0, pin_hash VARCHAR(255) NOT NULL, is_online INT DEFAULT 0, lat DOUBLE NULL, lng DOUBLE NULL, last_seen TEXT NULL, is_demo INT DEFAULT 0, created_at $ts)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS orders (id $pk, code VARCHAR(24) NOT NULL UNIQUE, shop_id INT NOT NULL, courier_id INT NULL, customer_name VARCHAR(160) NOT NULL, customer_phone VARCHAR(32) NOT NULL, customer_address VARCHAR(255) NOT NULL, details TEXT, cod_amount DECIMAL(10,2) DEFAULT 0, delivery_fee DECIMAL(10,2) DEFAULT 0, status VARCHAR(24) DEFAULT 'new', confirm_code VARCHAR(8) NOT NULL, pickup_lat DOUBLE NULL, pickup_lng DOUBLE NULL, drop_lat DOUBLE NULL, drop_lng DOUBLE NULL, settled INT DEFAULT 0, is_demo INT DEFAULT 0, created_at $ts, updated_at $ts)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS events (id $pk, order_id INT NULL, type VARCHAR(40) NOT NULL, message VARCHAR(255) NOT NULL, created_at $ts)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS login_attempts (id $pk, attempt_key VARCHAR(120) NOT NULL, created_at $ts)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS settings (setting_key VARCHAR(80) PRIMARY KEY, setting_value TEXT NULL)$eng");
+    foreach (['shops','couriers'] as $t) {
+        try { $pdo->exec("ALTER TABLE $t ADD COLUMN zone VARCHAR(80) DEFAULT 'المنصورة'"); } catch (Throwable $e) {}
+        try { $pdo->exec("ALTER TABLE $t ADD COLUMN rating DOUBLE DEFAULT 0"); } catch (Throwable $e) {}
+    }
     // بيانات المحل/المندوب التجريبية لا تُنشأ إلا في وضع التجربة الصريح.
     if (!empty($config['demo_mode']) || !empty($config['seed_demo'])) seedDemo($pdo);
 }
@@ -65,16 +69,17 @@ function initSchema(PDO $pdo): void {
 function seedDemo(PDO $pdo): void {
     $count = (int)$pdo->query('SELECT COUNT(*) c FROM shops')->fetch()['c'];
     if ($count > 0) return;
-    $ins = $pdo->prepare('INSERT INTO shops (name,phone,address,lat,lng,pin_hash,is_demo) VALUES (?,?,?,?,?,?,1)');
-    $ins->execute(['مطعم النيل (تجريبي)', '01000000001', 'شارع الجمهورية', 30.0444, 31.2357, password_hash('1111', PASSWORD_DEFAULT)]);
+    $ins = $pdo->prepare('INSERT INTO shops (name,phone,address,zone,rating,lat,lng,pin_hash,is_demo) VALUES (?,?,?,?,?,?,?,?,1)');
+    $ins->execute(['مطعم النسر (تجريبي)', '01000000001', 'شارع الجيش، المنصورة', 'المنصورة', 4.8, 31.0409, 31.3785, password_hash('1111', PASSWORD_DEFAULT)]);
     $shopId = (int)$pdo->lastInsertId();
-    $ins->execute(['محل النور (تجريبي)', '01000000002', 'ميدان التحرير', 30.0480, 31.2400, password_hash('1111', PASSWORD_DEFAULT)]);
-    $insC = $pdo->prepare('INSERT INTO couriers (name,phone,vehicle,pin_hash,is_online,lat,lng,is_demo) VALUES (?,?,?,?,1,?,?,1)');
-    $insC->execute(['محمد أيمن (تجريبي)', '01100000001', 'موتوسيكل', password_hash('2222', PASSWORD_DEFAULT), 30.0500, 31.2380]);
-    $insC->execute(['أحمد سامي (تجريبي)', '01100000002', 'موتوسيكل', password_hash('2222', PASSWORD_DEFAULT), 30.0400, 31.2300]);
-    $insC->execute(['كريم حسن (تجريبي)', '01100000003', 'عجلة', password_hash('2222', PASSWORD_DEFAULT), 30.0550, 31.2450]);
+    $ins->execute(['محل النور (تجريبي)', '01000000002', 'شارع البحر، طلخا', 'طلخا', 4.6, 31.058, 31.360, password_hash('1111', PASSWORD_DEFAULT)]);
+    $ins->execute(['محل ميت غمر (تجريبي)', '01000000003', 'وسط ميت غمر', 'ميت غمر', 4.7, 30.716, 31.260, password_hash('1111', PASSWORD_DEFAULT)]);
+    $insC = $pdo->prepare('INSERT INTO couriers (name,phone,vehicle,zone,rating,pin_hash,is_online,lat,lng,is_demo) VALUES (?,?,?,?,?,?,1,?,?,1)');
+    $insC->execute(['محمد أيمن (تجريبي)', '01100000001', 'موتوسيكل', 'المنصورة', 4.9, password_hash('2222', PASSWORD_DEFAULT), 31.045, 31.385]);
+    $insC->execute(['أحمد سامي (تجريبي)', '01100000002', 'موتوسيكل', 'طلخا', 4.7, password_hash('2222', PASSWORD_DEFAULT), 31.055, 31.365]);
+    $insC->execute(['كريم حسن (تجريبي)', '01100000003', 'موتوسيكل', 'أجا', 4.5, password_hash('2222', PASSWORD_DEFAULT), 30.94, 31.29]);
     $insO = $pdo->prepare('INSERT INTO orders (code,shop_id,customer_name,customer_phone,customer_address,details,cod_amount,delivery_fee,status,confirm_code,pickup_lat,pickup_lng,drop_lat,drop_lng,is_demo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)');
-    $insO->execute(['DLV-1001', $shopId, 'عميل تجريبي', '01200000001', 'حي المعادي، شارع 9', 'طلب تجريبي للعرض', 155, 30, 'new', '4821', 30.0444, 31.2357, 29.9600, 31.2700]);
+    $insO->execute(['DLV-1001', $shopId, 'عميل تجريبي', '01200000001', 'حي الجامعة، المنصورة', 'طلب تجريبي للعرض', 155, 35, 'new', '4821', 31.0409, 31.3785, 31.032, 31.365]);
 }
 
 function jsonOut($data, int $code = 200): void {
@@ -222,10 +227,33 @@ case 'set_pin': {
     jsonOut(['ok' => true]);
 }
 
+case 'update_person': {
+    requireRole(['admin']); $b = body(); checkCsrf($b);
+    $kind = ($b['kind'] ?? '') === 'shop' ? 'shop' : 'courier';
+    $table = $kind === 'shop' ? 'shops' : 'couriers';
+    $name = str($b['name'] ?? '', 160);
+    if ($name === '') jsonOut(['error' => 'الاسم مطلوب'], 422);
+    $rating = max(0, min(5, num($b['rating'] ?? 0)));
+    $zone = str($b['zone'] ?? 'المنصورة', 80);
+    if ($kind === 'shop') {
+        $pdo->prepare("UPDATE shops SET name=?,phone=?,address=?,zone=?,rating=? WHERE id=?")
+            ->execute([$name, str($b['phone'] ?? '', 32), str($b['address'] ?? ''), $zone, $rating, (int)$b['id']]);
+    } else {
+        $pdo->prepare("UPDATE couriers SET name=?,phone=?,vehicle=?,zone=?,rating=? WHERE id=?")
+            ->execute([$name, str($b['phone'] ?? '', 32), str($b['vehicle'] ?? 'موتوسيكل', 80), $zone, $rating, (int)$b['id']]);
+    }
+    $pin = str($b['pin'] ?? '', 32);
+    if ($pin !== '') {
+        if (strlen($pin) < 4) jsonOut(['error' => 'الرقم السري قصير'], 422);
+        $pdo->prepare("UPDATE $table SET pin_hash=? WHERE id=?")->execute([password_hash($pin, PASSWORD_DEFAULT), (int)$b['id']]);
+    }
+    jsonOut(['ok' => true]);
+}
+
 case 'people': { // للأدمن والمحل: قائمة المناديب بحالتهم وموقعهم
     $u = requireRole(['admin','shop','courier']);
-    $couriers = $pdo->query('SELECT id,name,phone,vehicle,is_online,lat,lng,last_seen,is_demo FROM couriers ORDER BY is_online DESC,name')->fetchAll();
-    $shops = $pdo->query('SELECT id,name,phone,address,lat,lng,is_demo FROM shops ORDER BY name')->fetchAll();
+    $couriers = $pdo->query('SELECT id,name,phone,vehicle,zone,rating,is_online,lat,lng,last_seen,is_demo FROM couriers ORDER BY is_online DESC,name')->fetchAll();
+    $shops = $pdo->query('SELECT id,name,phone,address,zone,rating,lat,lng,is_demo FROM shops ORDER BY name')->fetchAll();
     foreach ($couriers as &$c) { $c['id'] = (int)$c['id']; $c['is_online'] = (int)$c['is_online']; }
     jsonOut(['couriers' => $couriers, 'shops' => $shops]);
 }
@@ -348,15 +376,19 @@ case 'settle': {
     jsonOut(['ok' => true]);
 }
 
-case 'simulate': { // تحريك المناديب التجريبيين للعرض على الخريطة (وضع التجربة بس)
-    if (!demoMode()) jsonOut(['error' => 'المحاكاة متاحة في وضع التجربة بس'], 403);
+case 'simulate': { // حركة ناعمة للمناديب التجريبيين بين مناطق الدقهلية (وضع التجربة بس)
     requireRole(['admin']); $b = body(); checkCsrf($b);
+    if (empty($config['demo_mode']) && empty($config['seed_demo'])) jsonOut(['error' => 'المحاكاة في وضع التجربة بس'], 403);
+    $points = [[31.0409,31.3785],[31.058,31.360],[30.94,31.29],[31.22,31.35]];
     $rows = $pdo->query('SELECT id,lat,lng FROM couriers WHERE is_demo=1 AND lat IS NOT NULL')->fetchAll();
     $upd = $pdo->prepare('UPDATE couriers SET lat=?, lng=?, is_online=1, last_seen=? WHERE id=?');
-    foreach ($rows as $c) {
-        $upd->execute([(float)$c['lat'] + (random_int(-30, 30) / 10000), (float)$c['lng'] + (random_int(-30, 30) / 10000), date('Y-m-d H:i:s'), $c['id']]);
+    foreach ($rows as $i => $c) {
+        [$tLat,$tLng] = $points[($i + (int)(time()/20)) % count($points)];
+        $lat = (float)$c['lat'] + ($tLat-(float)$c['lat'])*0.08;
+        $lng = (float)$c['lng'] + ($tLng-(float)$c['lng'])*0.08;
+        $upd->execute([$lat, $lng, date('Y-m-d H:i:s'), $c['id']]);
     }
-    jsonOut(['ok' => true, 'moved' => count($rows)]);
+    jsonOut(['ok' => true]);
 }
 
 case 'report_csv': {
