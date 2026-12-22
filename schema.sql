@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS shops (
   name VARCHAR(160) NOT NULL,
   phone VARCHAR(32) DEFAULT '',
   address VARCHAR(255) DEFAULT '',
+  zone VARCHAR(80) DEFAULT 'المنصورة', rating DOUBLE DEFAULT 0,
   lat DOUBLE NULL, lng DOUBLE NULL,
   pin_hash VARCHAR(255) NOT NULL,
   is_demo TINYINT(1) DEFAULT 0,
